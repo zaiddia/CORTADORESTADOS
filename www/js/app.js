@@ -984,3 +984,98 @@ if (NATIVE) {
     if (await openJob(x.job)) { qi = x.index; openSheet(); }
   });
 } else if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+
+// ---------------- ver y descargar estados de contactos (Android) ----------------
+const ST = { app: store.get('stApp', ''), items: [], filter: 'all', saved: new Set(store.get('stSaved', [])), idx: 0 };
+const stMsg = t => toast(t, 'stMsg');
+async function openStatuses() {
+  for (const id of ['pick', 'setup', 'products', 'profile', 'results']) $(id).hidden = true;
+  $('statuses').hidden = false; window.scrollTo(0, 0);
+  try {
+    const a = await WA.statusAccess();
+    const both = a.hasWhatsapp && a.hasBusiness;
+    $('stAppBox').hidden = !both;
+    if (!both) ST.app = a.hasBusiness && !a.hasWhatsapp ? 'business' : '';
+    paintStApp();
+    const ok = ST.app === 'business' ? a.business : a.whatsapp;
+    $('stNeed').hidden = ok; $('stBody').hidden = !ok;
+    if (ok) await loadStatuses();
+  } catch (e) { stMsg('No se pudo abrir: ' + e.message); }
+}
+function paintStApp() { $('stAppBox').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === ST.app)); }
+$('stAppBox').onclick = e => { const b = e.target.closest('button'); if (!b) return; ST.app = b.dataset.v; store.set('stApp', ST.app); openStatuses(); };
+$('openStatuses').onclick = openStatuses;
+$('stClose').onclick = () => { $('statuses').hidden = true; $('pick').hidden = false; };
+$('stGrant').onclick = async () => {
+  try { await WA.requestStatusAccess({ app: ST.app }); openStatuses(); }
+  catch (e) { if (!/cancel/i.test(e.message || '')) stMsg(e.message); }
+};
+async function loadStatuses() {
+  $('stGrid').innerHTML = '<p class="muted">Cargando estados…</p>'; $('stCount').textContent = '';
+  try {
+    const r = await WA.listStatuses({ app: ST.app });
+    ST.items = r.items || []; renderStatuses();
+  } catch (e) {
+    if (e.message === 'noaccess') { $('stNeed').hidden = false; $('stBody').hidden = true; }
+    else $('stGrid').innerHTML = `<p class="muted">${esc(e.message)}</p>`;
+  }
+}
+const stShown = () => ST.items.filter(x => ST.filter === 'all' || x.mime.startsWith(ST.filter));
+function renderStatuses() {
+  const list = stShown();
+  $('stCount').textContent = `${list.length} ${list.length === 1 ? 'estado' : 'estados'}`;
+  $('stGrid').innerHTML = list.length ? list.map((x, i) => `<button type="button" class="st" data-i="${i}" aria-label="${x.mime.startsWith('video') ? 'Video' : 'Foto'} ${i + 1}">
+      ${x.thumb ? `<img src="data:image/jpeg;base64,${x.thumb}" alt="">` : '<span class="ph">Sin vista previa</span>'}
+      ${x.mime.startsWith('video') ? `<span class="d">▶ ${fmt(x.duration || 0)}</span>` : ''}
+      ${ST.saved.has(x.name) ? '<span class="ok">✓</span>' : ''}</button>`).join('')
+    : '<p class="muted">No hay estados todavía. Abre WhatsApp, mira los estados de tus contactos y vuelve aquí.</p>';
+}
+$('stFilter').onclick = e => { const b = e.target.closest('button'); if (!b) return; ST.filter = b.dataset.v; $('stFilter').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); renderStatuses(); };
+$('stRefresh').onclick = loadStatuses;
+$('stGrid').onclick = e => { const b = e.target.closest('.st'); if (b) openViewer(+b.dataset.i); };
+async function saveStatus(x) {
+  await WA.saveToGallery({ uri: x.uri, name: x.name, mime: x.mime, folder: 'Estados guardados' });
+  ST.saved.add(x.name); store.set('stSaved', [...ST.saved].slice(-500));
+}
+$('stSaveAll').onclick = async () => {
+  const list = stShown().filter(x => !ST.saved.has(x.name));
+  if (!list.length) { stMsg('Ya guardaste todos los que se muestran.'); return; }
+  $('stSaveAll').disabled = true; let n = 0;
+  for (const x of list) { try { await saveStatus(x); n++; stMsg(`Guardando… ${n} de ${list.length}`); } catch (e) { stMsg(e.message); break; } }
+  $('stSaveAll').disabled = false; renderStatuses();
+  if (n) stMsg(`Listo: ${n} guardados en tu galería (carpeta «Estados guardados»).`);
+};
+// visor a pantalla completa
+async function openViewer(i) {
+  const list = stShown(); if (!list[i]) return;
+  ST.idx = i; const x = list[i];
+  $('viewer').hidden = false; $('vMedia').innerHTML = '<p class="muted">Abriendo…</p>';
+  $('vPrev').hidden = i === 0; $('vNext').hidden = i >= list.length - 1;
+  $('vUse').hidden = !x.mime.startsWith('video');
+  $('vSave').textContent = ST.saved.has(x.name) ? 'Guardado ✓' : 'Guardar';
+  try {
+    const r = await WA.cacheMedia({ uri: x.uri, name: x.name });
+    if (ST.idx !== i) return;
+    x.path = r.path;
+    const url = fileSrc(r.path);
+    $('vMedia').innerHTML = x.mime.startsWith('video') ? `<video src="${esc(url)}" controls autoplay playsinline></video>` : `<img src="${esc(url)}" alt="">`;
+  } catch (e) { $('vMedia').innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+}
+const curSt = () => stShown()[ST.idx];
+$('vPrev').onclick = () => openViewer(ST.idx - 1);
+$('vNext').onclick = () => openViewer(ST.idx + 1);
+$('vClose').onclick = () => { $('viewer').hidden = true; $('vMedia').innerHTML = ''; renderStatuses(); };
+$('vSave').onclick = async () => { const x = curSt(); try { await saveStatus(x); $('vSave').textContent = 'Guardado ✓'; } catch (e) { stMsg(e.message); } };
+$('vShare').onclick = async () => { const x = curSt(); if (!x.path) return; try { await WA.shareFiles({ paths: [x.path], mime: x.mime, chooser: true }); } catch (e) { stMsg(e.message); } };
+$('vUse').onclick = () => {
+  const x = curSt(); if (!x.path) return;
+  $('viewer').hidden = true; $('vMedia').innerHTML = ''; $('statuses').hidden = true;
+  loadSource({ uri: 'file://' + x.path, name: x.name, mime: x.mime });
+};
+let touchX = null;
+$('vMedia').addEventListener('touchstart', e => { touchX = e.touches[0].clientX; }, { passive: true });
+$('vMedia').addEventListener('touchend', e => {
+  if (touchX == null) return; const dx = e.changedTouches[0].clientX - touchX; touchX = null;
+  if (Math.abs(dx) > 60) openViewer(ST.idx + (dx < 0 ? 1 : -1));
+});
+if (NATIVE) $('openStatuses').hidden = false;

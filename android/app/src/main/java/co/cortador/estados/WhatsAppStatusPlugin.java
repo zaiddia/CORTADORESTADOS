@@ -13,6 +13,7 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
+import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.util.Base64;
@@ -464,10 +465,15 @@ public class WhatsAppStatusPlugin extends Plugin {
             call.reject("No hay archivos para compartir");
             return;
         }
-        sendTo(call, pickPackage(call), uris);
+        boolean chooser = Boolean.TRUE.equals(call.getBoolean("chooser", false));
+        sendTo(call, chooser ? null : pickPackage(call), uris, call.getString("mime", "video/mp4"));
     }
 
     private void sendTo(PluginCall call, String pkg, ArrayList<Uri> uris) {
+        sendTo(call, pkg, uris, "video/mp4");
+    }
+
+    private void sendTo(PluginCall call, String pkg, ArrayList<Uri> uris, String mime) {
         Intent i;
         if (uris.size() == 1) {
             i = new Intent(Intent.ACTION_SEND);
@@ -476,7 +482,7 @@ public class WhatsAppStatusPlugin extends Plugin {
             i = new Intent(Intent.ACTION_SEND_MULTIPLE);
             i.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
         }
-        i.setType("video/mp4");
+        i.setType(mime);
         ClipData cd = ClipData.newRawUri("", uris.get(0));
         for (int k = 1; k < uris.size(); k++) cd.addItem(new ClipData.Item(uris.get(k)));
         i.setClipData(cd);
@@ -515,33 +521,213 @@ public class WhatsAppStatusPlugin extends Plugin {
     }
 
     private void doSave(PluginCall call) {
-        File f = fileFromPath(call.getString("path"));
-        if (f == null) {
-            call.reject("Archivo no encontrado");
+        String uriStr = call.getString("uri");
+        String mime = call.getString("mime", "video/mp4");
+        String folder = safeName(call.getString("folder", "Estados"));
+        String name;
+        InputStream in;
+        try {
+            if (uriStr != null) {
+                Uri u = Uri.parse(uriStr);
+                if (!EXT_DOCS.equals(u.getAuthority())) { call.reject("Origen no permitido"); return; }
+                in = getContext().getContentResolver().openInputStream(u);
+                name = safeName(call.getString("name", "estado"));
+            } else {
+                File f = fileFromPath(call.getString("path"));
+                if (f == null) { call.reject("Archivo no encontrado"); return; }
+                in = new FileInputStream(f);
+                name = safeName(call.getString("name", f.getName()));
+            }
+        } catch (Exception e) {
+            call.reject("No se pudo abrir el archivo: " + e.getMessage());
             return;
         }
-        String name = safeName(call.getString("name", f.getName()));
-        try (InputStream in = new FileInputStream(f)) {
+        boolean image = mime != null && mime.startsWith("image");
+        try (InputStream src = in) {
             if (Build.VERSION.SDK_INT >= 29) {
                 ContentResolver cr = getContext().getContentResolver();
                 ContentValues v = new ContentValues();
-                v.put(MediaStore.Video.Media.DISPLAY_NAME, name);
-                v.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
-                v.put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/Estados");
-                Uri dest = cr.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, v);
+                v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+                v.put(MediaStore.MediaColumns.RELATIVE_PATH, (image ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_MOVIES) + "/" + folder);
+                Uri dest = cr.insert(image ? MediaStore.Images.Media.EXTERNAL_CONTENT_URI : MediaStore.Video.Media.EXTERNAL_CONTENT_URI, v);
                 if (dest == null) throw new Exception("MediaStore");
-                try (OutputStream os = cr.openOutputStream(dest)) { copy(in, os); }
+                try (OutputStream os = cr.openOutputStream(dest)) { copy(src, os); }
             } else {
-                File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "Estados");
+                File dir = new File(Environment.getExternalStoragePublicDirectory(image ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_MOVIES), folder);
                 dir.mkdirs();
                 File out = new File(dir, name);
-                try (OutputStream os = new FileOutputStream(out)) { copy(in, os); }
+                try (OutputStream os = new FileOutputStream(out)) { copy(src, os); }
                 android.media.MediaScannerConnection.scanFile(getContext(), new String[] { out.getAbsolutePath() }, null, null);
             }
             call.resolve();
         } catch (Exception e) {
             call.reject("No se pudo guardar: " + e.getMessage());
         }
+    }
+
+    // ---------- ver y descargar estados de WhatsApp ----------
+
+    private static final String EXT_DOCS = "com.android.externalstorage.documents";
+
+    private static String statusDocId(String app) {
+        boolean biz = "business".equals(app);
+        String pkg = biz ? WA_BIZ : WA, folder = biz ? "WhatsApp Business" : "WhatsApp";
+        return Build.VERSION.SDK_INT >= 30
+            ? "primary:Android/media/" + pkg + "/" + folder + "/Media/.Statuses"
+            : "primary:" + folder + "/Media/.Statuses";
+    }
+
+    private Uri grantedTree(String app) {
+        String want = statusDocId(app);
+        for (android.content.UriPermission p : getContext().getContentResolver().getPersistedUriPermissions()) {
+            if (!p.isReadPermission()) continue;
+            try {
+                if (want.equals(DocumentsContract.getTreeDocumentId(p.getUri()))) return p.getUri();
+            } catch (Exception ignored) {}
+        }
+        return null;
+    }
+
+    @PluginMethod
+    public void statusAccess(PluginCall call) {
+        JSObject r = new JSObject();
+        Uri wa = grantedTree(""), biz = grantedTree("business");
+        r.put("whatsapp", wa != null);
+        r.put("business", biz != null);
+        r.put("hasWhatsapp", installed(WA));
+        r.put("hasBusiness", installed(WA_BIZ));
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void requestStatusAccess(PluginCall call) {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        i.putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri(EXT_DOCS, statusDocId(call.getString("app", ""))));
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(call, i, "treePicked");
+    }
+
+    @ActivityCallback
+    private void treePicked(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        Intent data = result.getData();
+        if (result.getResultCode() != android.app.Activity.RESULT_OK || data == null || data.getData() == null) {
+            call.reject("cancelled");
+            return;
+        }
+        Uri tree = data.getData();
+        String doc = DocumentsContract.getTreeDocumentId(tree);
+        if (!doc.endsWith("/.Statuses")) {
+            call.reject("Esa no es la carpeta de estados. Toca «Usar esta carpeta» sin cambiar de carpeta.");
+            return;
+        }
+        getContext().getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        JSObject r = new JSObject();
+        r.put("granted", true);
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void listStatuses(PluginCall call) {
+        Uri tree = grantedTree(call.getString("app", ""));
+        if (tree == null) {
+            call.reject("noaccess");
+            return;
+        }
+        new Thread(() -> {
+            try {
+                ContentResolver cr = getContext().getContentResolver();
+                Uri kids = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+                JSArray items = new JSArray();
+                String[] cols = { DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED };
+                List<JSObject> list = new ArrayList<>();
+                try (Cursor c = cr.query(kids, cols, null, null, null)) {
+                    while (c != null && c.moveToNext()) {
+                        String name = c.getString(1), mime = c.getString(2);
+                        if (name == null || name.startsWith(".") || mime == null || !(mime.startsWith("image/") || mime.startsWith("video/"))) continue;
+                        Uri doc = DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0));
+                        JSObject o = new JSObject();
+                        o.put("uri", doc.toString());
+                        o.put("name", name);
+                        o.put("mime", mime);
+                        o.put("size", c.getLong(3));
+                        o.put("modified", c.getLong(4));
+                        list.add(o);
+                    }
+                }
+                Collections.sort(list, (a, b) -> Long.compare(b.optLong("modified"), a.optLong("modified")));
+                for (JSObject o : list) {
+                    o.put("thumb", thumbnail(Uri.parse(o.getString("uri")), o.getString("mime"), o));
+                    items.put(o);
+                }
+                JSObject r = new JSObject();
+                r.put("items", items);
+                call.resolve(r);
+            } catch (Exception e) {
+                call.reject("No se pudieron leer los estados: " + e.getMessage());
+            }
+        }).start();
+    }
+
+    /** Miniatura JPEG en base64 (y duración en videos). */
+    private String thumbnail(Uri uri, String mime, JSObject o) {
+        android.graphics.Bitmap bmp = null;
+        try {
+            if (mime.startsWith("image/")) {
+                android.graphics.BitmapFactory.Options opt = new android.graphics.BitmapFactory.Options();
+                opt.inJustDecodeBounds = true;
+                try (InputStream in = getContext().getContentResolver().openInputStream(uri)) { android.graphics.BitmapFactory.decodeStream(in, null, opt); }
+                int sample = 1;
+                while (opt.outWidth / (sample * 2) >= 240 && opt.outHeight / (sample * 2) >= 240) sample *= 2;
+                opt = new android.graphics.BitmapFactory.Options();
+                opt.inSampleSize = sample;
+                try (InputStream in = getContext().getContentResolver().openInputStream(uri)) { bmp = android.graphics.BitmapFactory.decodeStream(in, null, opt); }
+            } else {
+                android.media.MediaMetadataRetriever mmr = new android.media.MediaMetadataRetriever();
+                try {
+                    mmr.setDataSource(getContext(), uri);
+                    String d = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
+                    if (d != null) o.put("duration", Long.parseLong(d) / 1000.0);
+                    bmp = Build.VERSION.SDK_INT >= 27
+                        ? mmr.getScaledFrameAtTime(500000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 360, 640)
+                        : mmr.getFrameAtTime(500000);
+                } finally {
+                    try { mmr.release(); } catch (Exception ignored) {}
+                }
+            }
+            if (bmp == null) return null;
+            float k = Math.min(1f, 360f / Math.max(bmp.getWidth(), bmp.getHeight()));
+            if (k < 1f) bmp = android.graphics.Bitmap.createScaledBitmap(bmp, Math.round(bmp.getWidth() * k), Math.round(bmp.getHeight() * k), true);
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 72, bos);
+            return Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Copia un estado a la caché de la app para verlo o editarlo. */
+    @PluginMethod
+    public void cacheMedia(PluginCall call) {
+        Uri u = Uri.parse(call.getString("uri", ""));
+        if (!EXT_DOCS.equals(u.getAuthority())) { call.reject("Origen no permitido"); return; }
+        new Thread(() -> {
+            try {
+                File dir = new File(getContext().getCacheDir(), "statuses");
+                dir.mkdirs();
+                File dest = new File(dir, safeName(call.getString("name", "estado")));
+                if (!dest.exists() || dest.length() == 0) {
+                    try (InputStream in = getContext().getContentResolver().openInputStream(u); OutputStream os = new FileOutputStream(dest)) { copy(in, os); }
+                }
+                JSObject r = new JSObject();
+                r.put("path", dest.getAbsolutePath());
+                call.resolve(r);
+            } catch (Exception e) {
+                call.reject("No se pudo abrir el estado: " + e.getMessage());
+            }
+        }).start();
     }
 
     private static void copy(InputStream in, OutputStream os) throws java.io.IOException {

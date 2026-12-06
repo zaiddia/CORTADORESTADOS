@@ -55,6 +55,7 @@ button:disabled{opacity:.5;cursor:default}
       <div><strong>Elige un video o una canción</strong><br><span class="muted" id="dropHint">MP4, MOV, MP3, M4A, WAV… o arrástralo aquí</span></div>
     </div>
     <input type="file" id="file" accept="video/*,audio/*">
+    <div class="row"><button type="button" id="openStatuses" class="primary" style="flex:1" hidden>Ver estados de mis contactos</button></div>
     <div class="row"><button type="button" id="openProducts" style="flex:1">Crear estado de productos</button><button type="button" id="openProfile" style="flex:1">Mi negocio</button></div>
   </section>
 
@@ -225,6 +226,43 @@ button:disabled{opacity:.5;cursor:default}
     <div class="row"><button class="primary" id="prodGo" type="button">Crear video</button><button type="button" id="prodClose">Cerrar</button></div>
     <div id="prodProg" hidden><div class="bar"><i id="prodBar"></i></div><p class="muted" id="prodStatus" style="margin-top:6px"></p></div>
   </section>
+
+  <style>
+  .stgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;margin-top:12px}
+  .st{position:relative;aspect-ratio:9/16;border-radius:12px;overflow:hidden;background:#0b141a;border:1px solid var(--line);padding:0;min-height:0}
+  .st img{width:100%;height:100%;object-fit:cover;display:block}
+  .st .d{position:absolute;left:6px;bottom:6px;font-size:12px;font-weight:700;background:rgba(0,0,0,.6);border-radius:8px;padding:1px 6px}
+  .st .ok{position:absolute;right:6px;top:6px;width:22px;height:22px;border-radius:50%;background:var(--accent);color:#04210f;font-size:14px;display:grid;place-items:center}
+  .st .ph{display:grid;place-items:center;height:100%;color:var(--muted);font-size:13px}
+  .viewer{position:fixed;inset:0;z-index:30;background:#000;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+  .viewer .media{flex:1;display:grid;place-items:center;min-height:0}
+  .viewer .media>*{max-width:100%;max-height:100%}
+  .viewer .bar2{display:flex;gap:8px;padding:12px;flex-wrap:wrap;justify-content:center;background:#0b141a}
+  .viewer .nav{position:absolute;top:45%;width:48px;height:64px;border-radius:12px;background:rgba(0,0,0,.45);font-size:26px;padding:0}
+  </style>
+  <section class="card" id="statuses" hidden>
+    <h2>Estados de tus contactos</h2>
+    <p class="muted">Aparecen los estados que ya viste en WhatsApp (los guarda tu teléfono durante 24 horas). Guarda los que quieras conservar. Si vas a volver a publicar algo de otra persona, pídele permiso.</p>
+    <div id="stAppBox" class="seg-ctl" style="margin-top:10px" hidden><button type="button" data-v="">WhatsApp</button><button type="button" data-v="business">WhatsApp Business</button></div>
+    <div id="stNeed" hidden>
+      <p style="margin-top:12px">Para mostrarlos, la app necesita permiso para leer la carpeta de estados de WhatsApp. Se pide una sola vez.</p>
+      <ol class="muted" style="padding-left:20px;margin:0 0 6px"><li>Toca «Dar acceso».</li><li>Se abre la carpeta <b>.Statuses</b>: toca <b>Usar esta carpeta</b> y luego <b>Permitir</b>.</li></ol>
+      <button class="primary" type="button" id="stGrant">Dar acceso</button>
+    </div>
+    <div id="stBody" hidden>
+      <div class="seg-ctl" id="stFilter" style="margin-top:12px"><button type="button" data-v="all" class="on">Todos</button><button type="button" data-v="video">Videos</button><button type="button" data-v="image">Fotos</button></div>
+      <div class="row"><button type="button" class="small" id="stRefresh">Actualizar</button><button type="button" class="small" id="stSaveAll">Guardar todos</button><span class="muted" id="stCount"></span></div>
+      <div class="stgrid" id="stGrid"></div>
+    </div>
+    <p class="toast" id="stMsg"></p>
+    <div class="row"><button type="button" id="stClose">Cerrar</button></div>
+  </section>
+  <div class="viewer" id="viewer" hidden>
+    <div class="media" id="vMedia"></div>
+    <button type="button" class="nav" id="vPrev" style="left:8px" aria-label="Anterior">‹</button>
+    <button type="button" class="nav" id="vNext" style="right:8px" aria-label="Siguiente">›</button>
+    <div class="bar2"><button class="primary" type="button" id="vSave">Guardar</button><button type="button" id="vUse">Cortar o editar</button><button type="button" id="vShare">Compartir</button><button type="button" id="vClose">Cerrar</button></div>
+  </div>
 
   <section class="card" id="profile" hidden>
     <h2>Mi negocio</h2>
