@@ -12,10 +12,11 @@
 <style>
 :root{--bg:#0b141a;--card:#111b21;--line:#233138;--ink:#e9edef;--muted:#8696a0;--accent:#25d366;--accent2:#00a884;--warn:#ffb02e}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
-main{max-width:760px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) 16px calc(80px + env(safe-area-inset-bottom))}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+main{max-width:760px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) 16px calc(110px + env(safe-area-inset-bottom))}
 h1{font-size:clamp(26px,6vw,36px);line-height:1.1;margin:8px 0 6px;font-weight:700}
 h2{font-size:19px;margin:0 0 12px}
+h3{font-size:15px;margin:18px 0 6px;color:var(--muted);font-weight:500}
 p{margin:0 0 10px}.muted{color:var(--muted);font-size:14px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-top:16px}
 .drop{display:grid;place-items:center;text-align:center;border:2px dashed var(--line);border-radius:16px;padding:28px 16px;cursor:pointer;transition:border-color .2s}
@@ -25,363 +26,824 @@ input[type=file]{display:none}
 label{display:block;font-size:14px;color:var(--muted);margin-bottom:4px}
 input,select{font:inherit;font-size:16px;color:var(--ink);background:#0b141a;border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;min-height:44px}
 input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
-.chk{display:flex;gap:10px;align-items:center;font-size:15px;color:var(--ink);margin-top:12px}
-.chk input{width:22px;min-height:22px;accent-color:var(--accent)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.chk{display:flex;gap:10px;align-items:flex-start;font-size:15px;color:var(--ink);margin-top:12px;cursor:pointer}
+.chk input{width:22px;min-height:22px;margin-top:1px;accent-color:var(--accent);flex:none}
+.chk small{display:block;color:var(--muted);font-size:13px}
 button{font:inherit;font-weight:500;border:0;border-radius:999px;min-height:46px;padding:10px 20px;cursor:pointer;background:var(--line);color:var(--ink)}
 button.primary{background:var(--accent);color:#04210f}
+button.small{min-height:38px;padding:6px 14px;font-size:14px}
 button:disabled{opacity:.5;cursor:default}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
-.preview video,.preview audio{width:100%;max-height:360px;border-radius:12px;background:#000}
-.timeline{position:relative;height:44px;border-radius:10px;background:#0b141a;border:1px solid var(--line);overflow:hidden;margin-top:12px}
-.seg{position:absolute;top:0;bottom:0;display:grid;place-items:center;font-size:13px;font-weight:500;color:#04210f;border-right:2px solid var(--card)}
-.seg:nth-child(odd){background:var(--accent)}.seg:nth-child(even){background:var(--accent2)}
-.bar{height:10px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:10px}
-.bar>i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
-.parts{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px;margin-top:12px}
-.part{background:#0b141a;border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
-.part video{width:100%;aspect-ratio:9/16;object-fit:contain;background:#000;display:block}
-.part .info{padding:10px 12px;display:flex;justify-content:space-between;font-size:14px}
-.part .acts{display:flex;gap:8px;padding:0 10px 12px}
-.part .acts>*{flex:1;text-align:center}
-.part a{display:inline-grid;place-items:center;min-height:46px;border-radius:999px;background:var(--line);color:var(--ink);text-decoration:none;font-weight:500}
-.tag{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--line)}.tag.warn{background:var(--warn);color:#2a1a00}
-.hidden{display:none!important}
-.steps{margin:0;padding-left:20px;color:var(--muted);font-size:14px}
+.seg-ctl{display:flex;background:#0b141a;border:1px solid var(--line);border-radius:999px;padding:3px;gap:2px}
+.seg-ctl button{flex:1;min-height:40px;padding:6px 8px;background:transparent;font-size:15px}
+.seg-ctl button.on{background:var(--accent);color:#04210f}
+.preview video,.preview audio{width:100%;max-height:340px;border-radius:12px;background:#000;display:block}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <main>
   <h1>Cortador para Estados de WhatsApp</h1>
-  <p class="muted">Divide videos y canciones en partes que caben en un estado, revisa cada una y compártela directo a «Mi estado». Todo se procesa en tu teléfono: nada se sube a ningún servidor.</p>
+  <p class="muted">Divide videos y canciones en partes que caben en un estado, revisa cada una y publícala. Todo se procesa en tu teléfono.</p>
 
   <section class="card" id="pick">
     <div class="drop" id="drop" role="button" tabindex="0">
-      <div><strong>Elige un video o una canción</strong><br><span class="muted">MP4, MOV, MP3, M4A, WAV… o arrástralo aquí</span></div>
+      <div><strong>Elige un video o una canción</strong><br><span class="muted" id="dropHint">MP4, MOV, MP3, M4A, WAV… o arrástralo aquí</span></div>
     </div>
     <input type="file" id="file" accept="video/*,audio/*">
   </section>
 
-  <section class="card hidden" id="setup">
+  <style>
+  .scrub{position:relative;height:76px;margin-top:14px;border-radius:12px;background:#0b141a;border:1px solid var(--line);overflow:hidden;touch-action:none;user-select:none}
+  .scrub canvas{position:absolute;inset:0;width:100%;height:100%}
+  .shade{position:absolute;top:0;bottom:0;background:rgba(11,20,26,.78);pointer-events:none}
+  .cut{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#fff;opacity:.9;pointer-events:none}
+  .cut::after{content:"";position:absolute;top:0;left:-4px;border:5px solid transparent;border-top-color:#fff}
+  .handle{position:absolute;top:0;bottom:0;width:28px;margin-left:-14px;display:grid;place-items:center;cursor:ew-resize;z-index:2}
+  .handle i{width:10px;height:100%;background:var(--accent);border-radius:4px;box-shadow:0 0 0 2px rgba(0,0,0,.35)}
+  .handle i::after{content:"";display:block;width:2px;height:22px;background:#04210f;margin:27px auto 0;border-radius:2px}
+  .head{position:absolute;top:0;bottom:0;width:2px;background:var(--warn);pointer-events:none;z-index:1}
+  .parts-strip{display:flex;gap:3px;margin-top:6px;height:24px}
+  .parts-strip span{display:grid;place-items:center;border-radius:6px;font-size:12px;font-weight:500;color:#04210f;background:var(--accent);overflow:hidden;white-space:nowrap}
+  .parts-strip span:nth-child(even){background:var(--accent2)}
+  .bar{height:10px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:10px}
+  .bar>i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+  .hint{font-size:13px;color:var(--warn);margin-top:6px}
+  details.opts{margin-top:14px;border-top:1px solid var(--line);padding-top:6px}
+  details.opts summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:500}
+  .sub{margin:8px 0 0 32px;padding:12px;border-radius:12px;background:#0b141a;border:1px solid var(--line)}
+  </style>
+  <section class="card" id="setup" hidden>
     <h2 id="fname">Archivo</h2>
     <div class="preview" id="preview"></div>
-    <p class="muted" id="fmeta"></p>
+    <p class="muted" id="fmeta" style="margin-top:8px"></p>
+
+    <label style="margin-top:14px">Duración de cada estado</label>
+    <div class="seg-ctl" id="limitCtl" role="group" aria-label="Duración de cada estado">
+      <button type="button" data-v="15">15 s</button><button type="button" data-v="30">30 s</button><button type="button" data-v="60">60 s</button><button type="button" data-v="90">90 s</button>
+    </div>
+    <p class="muted" id="limitNote" style="margin-top:6px" hidden>90 s solo funciona si tu WhatsApp ya lo permite.</p>
+
+    <div class="scrub" id="scrub" aria-label="Tramo a cortar">
+      <canvas id="strip"></canvas>
+      <div class="shade" id="shL"></div><div class="shade" id="shR"></div>
+      <div id="cuts"></div><div class="head" id="head"></div>
+      <div class="handle" id="hL" role="slider" tabindex="0" aria-label="Inicio"><i></i></div>
+      <div class="handle" id="hR" role="slider" tabindex="0" aria-label="Final"><i></i></div>
+    </div>
+    <div class="parts-strip" id="partsStrip"></div>
     <div class="grid" style="margin-top:12px">
-      <div><label for="limit">Duración máxima por estado</label>
-        <select id="limit"><option value="30">30 segundos</option><option value="60" selected>60 segundos</option><option value="90">90 segundos (si tu WhatsApp ya lo permite)</option></select></div>
-      <div><label for="start">Desde (mm:ss)</label><input id="start" value="0:00" inputmode="decimal"></div>
-      <div><label for="end">Hasta (mm:ss)</label><input id="end" value="" inputmode="decimal"></div>
+      <div><label for="start">Desde</label><input id="start" value="0:00" inputmode="decimal"></div>
+      <div><label for="end">Hasta</label><input id="end" value="" inputmode="decimal"></div>
     </div>
-    <div class="row"><button id="setStart" type="button">Desde = posición actual</button><button id="setEnd" type="button">Hasta = posición actual</button></div>
-
-    <div id="videoOpts">
-      <label class="chk"><input type="checkbox" id="precise"> Corte exacto (recomprime: más lento, pero cada parte dura justo lo indicado)</label>
-    </div>
-    <div id="audioOpts" class="hidden">
-      <div class="grid" style="margin-top:12px">
-        <div><label for="title">Texto en pantalla</label><input id="title" placeholder="Nombre de la canción"></div>
-        <div><label for="cover">Imagen de fondo (opcional)</label><input type="file" id="cover" accept="image/*" style="display:block"></div>
-      </div>
-      <label class="chk"><input type="checkbox" id="fade" checked> Suavizar inicio y final de cada parte</label>
-    </div>
-
-    <div class="timeline" id="timeline"></div>
     <p class="muted" id="plan" style="margin-top:8px"></p>
+
+    <details class="opts" open>
+      <summary>Opciones</summary>
+      <div id="videoOpts">
+        <label style="margin-top:8px">Modo de corte</label>
+        <div class="seg-ctl" id="modeCtl"><button type="button" data-v="exact">Exacto</button><button type="button" data-v="fast">Rápido</button></div>
+        <p class="muted" id="modeNote" style="margin-top:6px"></p>
+        <label class="chk"><input type="checkbox" id="vertical"><span>Vertical 9:16 con fondo desenfocado<small>Los videos horizontales llenan toda la pantalla del estado.</small></span></label>
+      </div>
+      <label class="chk"><input type="checkbox" id="smart" checked><span>Cortes inteligentes<small>Busca una pausa o silencio cerca del límite para no cortar a mitad de una frase.</small></span></label>
+      <label class="chk"><input type="checkbox" id="label"><span>Mostrar «1/3, 2/3…» en cada parte</span></label>
+      <label class="chk"><input type="checkbox" id="fade" checked><span>Suavizar el audio al inicio y al final</span></label>
+
+      <div id="musicOpts">
+        <label class="chk"><input type="checkbox" id="useMusic"><span>Agregar una canción al video</span></label>
+        <div class="sub" id="musicBox" hidden>
+          <div class="row" style="margin-top:0"><button type="button" class="small" id="pickMusic">Elegir canción</button><span class="muted" id="musicName">Ninguna</span></div>
+          <div class="grid" style="margin-top:10px">
+            <div><label for="musicStart">La canción empieza en</label><input id="musicStart" value="0:00" inputmode="decimal"></div>
+            <div><label for="musicMode">Audio original</label><select id="musicMode"><option value="replace">Quitarlo</option><option value="mix">Mezclarlo bajito</option></select></div>
+          </div>
+          <audio id="musicPrev" controls style="width:100%;margin-top:10px" hidden></audio>
+          <input type="file" id="musicFile" accept="audio/*">
+        </div>
+      </div>
+
+      <div id="audioOpts" hidden>
+        <h3>Imagen del estado</h3>
+        <div class="grid">
+          <div><label for="title">Texto en pantalla</label><input id="title" placeholder="Nombre de la canción"></div>
+          <div><label>Foto de fondo (opcional)</label><button type="button" class="small" id="pickCover" style="width:100%">Elegir foto</button><input type="file" id="cover" accept="image/*"></div>
+        </div>
+        <label class="chk"><input type="checkbox" id="viz" checked><span>Barras animadas con la música</span></label>
+      </div>
+    </details>
+
     <div class="row"><button class="primary" id="go" type="button">Cortar</button><button id="reset" type="button">Otro archivo</button></div>
-    <div id="prog" class="hidden"><div class="bar"><i id="barFill"></i></div><p class="muted" id="status" style="margin-top:6px"></p></div>
+    <div id="prog" hidden><div class="bar"><i id="barFill"></i></div><p class="muted" id="status" style="margin-top:6px"></p></div>
   </section>
 
-  <section class="card hidden" id="results">
-    <h2>Vista previa de tus estados</h2>
-    <p class="muted">Mira cada parte. Para publicarla toca <b>Compartir</b> y elige <b>WhatsApp → Mi estado</b>. Si tu teléfono lo permite, «Compartir todas» las envía juntas en orden.</p>
-    <div class="row"><button class="primary" id="shareAll" type="button">Compartir todas</button></div>
+  <style>
+  .parts{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;margin-top:12px}
+  .part{background:#0b141a;border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+  .part video{width:100%;aspect-ratio:9/16;object-fit:contain;background:#000;display:block}
+  .part .info{padding:10px 12px;display:flex;justify-content:space-between;align-items:center;font-size:14px;gap:6px}
+  .part .acts{display:flex;gap:8px;padding:0 10px 12px}
+  .part .acts>*{flex:1;text-align:center;padding-inline:8px}
+  .part a{display:inline-grid;place-items:center;min-height:46px;border-radius:999px;background:var(--line);color:var(--ink);text-decoration:none;font-weight:500}
+  .part.sent{border-color:var(--accent)}
+  .tag{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--line);white-space:nowrap}.tag.warn{background:var(--warn);color:#2a1a00}
+  .hist{list-style:none;margin:0;padding:0}
+  .hist li{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+  .hist li:first-child{border-top:0}
+  .hist .t{flex:1}.hist .t b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sheet{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--card);border-top:1px solid var(--line);border-radius:20px 20px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));box-shadow:0 -10px 40px rgba(0,0,0,.5);transform:translateY(110%);transition:transform .25s}
+  .sheet.open{transform:none}
+  .sheet .in{max-width:760px;margin:0 auto;display:flex;gap:14px;align-items:center}
+  .sheet video{width:64px;height:112px;object-fit:cover;border-radius:10px;background:#000;flex:none}
+  .sheet .dots{display:flex;gap:5px;margin:8px 0}
+  .sheet .dots i{width:22px;height:6px;border-radius:9px;background:var(--line)}.sheet .dots i.done{background:var(--accent)}
+  </style>
+  <section class="card" id="results" hidden>
+    <h2 id="resTitle">Vista previa de tus estados</h2>
+    <p class="muted" id="resHelp">Mira cada parte. Toca <b>Compartir</b> y elige <b>WhatsApp → Mi estado</b>.</p>
+    <div class="row"><button class="primary" id="queueBtn" type="button">Publicar todas en orden</button><button id="shareAll" type="button">Compartir todas juntas</button></div>
     <div class="parts" id="parts"></div>
+  </section>
+
+  <section class="card" id="histCard" hidden>
+    <h2>Historial</h2>
+    <p class="muted">Tus cortes recientes, listos para volver a compartir. Se guardan los últimos 12.</p>
+    <ul class="hist" id="hist"></ul>
   </section>
 
   <section class="card">
     <h2>Cómo funciona</h2>
-    <ol class="steps">
-      <li>Elige el archivo y, si quieres, el tramo que te interesa.</li>
-      <li>La app lo divide en partes del largo que elijas (con un pequeño margen de seguridad).</li>
-      <li>Las canciones se convierten en video con tu imagen o un fondo con el título, porque los estados aceptan video.</li>
-      <li>Revisa cada parte y compártela a «Mi estado». WhatsApp siempre te pide confirmar antes de publicar.</li>
+    <ol class="muted" style="margin:0;padding-left:20px">
+      <li>Elige el archivo y arrastra las asas verdes para marcar el tramo.</li>
+      <li>Elige la duración de cada estado: 15, 30, 60 o 90 segundos.</li>
+      <li>Las canciones se convierten en video con tu foto o un fondo con barras animadas.</li>
+      <li>Usa «Publicar todas en orden» para subir una parte tras otra. WhatsApp siempre te pide confirmar antes de publicar.</li>
     </ol>
   </section>
 </main>
+
+<div class="sheet" id="sheet" role="dialog" aria-label="Publicar en orden">
+  <div class="in">
+    <video id="sheetVid" muted playsinline></video>
+    <div style="flex:1">
+      <b id="sheetTitle">Parte 1 de 3</b>
+      <div class="dots" id="sheetDots"></div>
+      <div class="row" style="margin-top:6px"><button class="primary" id="sheetGo" type="button">Publicar</button><button id="sheetStop" type="button">Terminar</button></div>
+    </div>
+  </div>
+</div>
 
 <script src="capacitor.js"></script>
 <script type="module">
 import { FFmpeg } from './ffmpeg/index.js';
 {
+// ---------------- utilidades ----------------
 const $ = id => document.getElementById(id);
-const fmt = s => { s = Math.max(0, s); const m = Math.floor(s / 60), r = Math.floor(s % 60); return m + ':' + String(r).padStart(2, '0'); };
+const fmt = s => { s = Math.max(0, s || 0); const m = Math.floor(s / 60), r = Math.floor(s % 60); return m + ':' + String(r).padStart(2, '0'); };
+const fmt1 = s => { const m = Math.floor(s / 60), r = (s % 60).toFixed(1); return m + ':' + r.padStart(4, '0'); };
 const parseT = v => { v = String(v).trim().replace(',', '.'); if (!v) return NaN; if (v.includes(':')) { const [m, s] = v.split(':'); return (+m) * 60 + (+s); } return +v; };
-const SAFETY = 2; // segundos de margen para modo rápido
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const extOf = n => (/\.[a-z0-9]{1,5}$/i.exec(n || '') || ['.bin'])[0].toLowerCase();
+const AUDIO_RE = /\.(mp3|m4a|aac|wav|ogg|opus|flac|amr)$/i;
 
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const WA = NATIVE ? window.capacitorExports.registerPlugin('WhatsAppStatus') : null;
+const fileSrc = p => window.Capacitor.convertFileSrc(p);
 let waApp = '';
-let ff = null, file = null, kind = 'video', duration = 0, media = null, outputs = [];
-let expectedTotal = 1, doneBefore = 0;
 
+// ---------------- estado ----------------
+const S = {
+  src: null,          // {file, uri, name, kind, duration, w, h}
+  music: null,        // {file, uri, name, duration}
+  cover: null,        // File
+  env: null, hasAudio: true, // envolvente de audio (20 valores por segundo)
+  start: 0, end: 0,
+  limit: store.get('limit', 60),
+  mode: store.get('mode', NATIVE ? 'exact' : 'fast'),
+  job: null, busy: false
+};
+const ENV_HZ = 20;
+const SAFETY = 2;
+
+// ---------------- motor ffmpeg ----------------
+let ff = null; const lastLog = []; let progressFn = null;
 async function getFF() {
   if (ff) return ff;
-  setStatus('Cargando el motor de video (solo la primera vez, ~30 MB)…', 0.02);
+  setStatus('Preparando el motor de video…', null);
   ff = new FFmpeg();
   ff.on('log', ({ message }) => {
+    lastLog.push(message); if (lastLog.length > 200) lastLog.shift();
     const m = /time=(\d+):(\d+):([\d.]+)/.exec(message);
-    if (m) { const t = (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]); setBar((doneBefore + t) / expectedTotal); }
-    lastLog.push(message); if (lastLog.length > 40) lastLog.shift();
+    if (m && progressFn) progressFn((+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]));
   });
   const base = new URL('./core/', location.href).href;
   await ff.load({ coreURL: base + 'ffmpeg-core.js', wasmURL: base + 'ffmpeg-core.wasm' });
   return ff;
 }
-const lastLog = [];
+async function ensureFile(o) {
+  if (o.file) return o.file;
+  setStatus('Leyendo el archivo…', null);
+  const blob = await (await fetch(fileSrc(o.uri))).blob();
+  o.file = new File([blob], o.name, { type: o.mime || blob.type });
+  return o.file;
+}
+let mounted = false;
+async function mountInputs() {
+  const f = await getFF();
+  if (mounted) { try { await f.unmount('/in'); } catch {} mounted = false; }
+  const files = [new File([await ensureFile(S.src)], 'src' + extOf(S.src.name))];
+  if (S.src.kind === 'video' && $('useMusic').checked && S.music) files.push(new File([await ensureFile(S.music)], 'music' + extOf(S.music.name)));
+  await f.createDir('/in').catch(() => {});
+  await f.mount('WORKERFS', { files }, '/in');
+  mounted = true;
+  return { src: '/in/' + files[0].name, music: files[1] ? '/in/' + files[1].name : null };
+}
+async function run(args, dur, onP) {
+  lastLog.length = 0;
+  progressFn = dur && onP ? t => onP(Math.min(1, t / dur)) : null;
+  const code = await ff.exec(args);
+  progressFn = null;
+  if (code !== 0) throw new Error(lastLog.filter(l => /error|invalid|failed/i.test(l)).slice(-1)[0] || 'ffmpeg ' + code);
+}
 
+// ---------------- progreso ----------------
 function setBar(r) { $('barFill').style.width = Math.min(100, Math.max(0, r * 100)).toFixed(1) + '%'; }
-function setStatus(t, r) { $('prog').classList.remove('hidden'); $('status').textContent = t; if (r != null) setBar(r); }
+function setStatus(t, r) { $('prog').hidden = false; $('status').textContent = t; if (r != null) setBar(r); }
 
-// ---------- elegir archivo ----------
+// ---------------- elegir archivo ----------------
 const drop = $('drop');
-drop.onclick = () => $('file').click();
-drop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } };
+async function pickMain() {
+  if (NATIVE) {
+    try { const r = await WA.pickFile({ types: ['video/*', 'audio/*'] }); if (r && r.uri) loadSource({ uri: r.uri, name: r.name, mime: r.mime, size: r.size }); return; }
+    catch (e) { if (/cancel/i.test(e.message || '')) return; }
+  }
+  $('file').click();
+}
+drop.onclick = pickMain;
+drop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickMain(); } };
 drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
 drop.ondragleave = () => drop.classList.remove('over');
-drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) load(e.dataTransfer.files[0]); };
-$('file').onchange = e => { if (e.target.files[0]) load(e.target.files[0]); };
-$('reset').onclick = () => location.reload();
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) loadSource({ file: f, name: f.name, mime: f.type, size: f.size }); };
+$('file').onchange = e => { const f = e.target.files[0]; if (f) loadSource({ file: f, name: f.name, mime: f.type, size: f.size }); };
+$('reset').onclick = () => { if (S.busy) return; S.src = null; $('setup').hidden = true; $('pick').hidden = false; $('results').hidden = true; $('prog').hidden = true; $('file').value = ''; window.scrollTo(0, 0); };
 
-async function load(f) {
-  file = f;
-  kind = (f.type.startsWith('audio') || /\.(mp3|m4a|aac|wav|ogg|opus|flac)$/i.test(f.name)) ? 'audio' : 'video';
-  $('pick').classList.add('hidden'); $('setup').classList.remove('hidden'); $('results').classList.add('hidden');
-  $('fname').textContent = f.name;
-  $('videoOpts').classList.toggle('hidden', kind !== 'video');
-  $('audioOpts').classList.toggle('hidden', kind !== 'audio');
-  $('title').value = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
-  const url = URL.createObjectURL(f);
-  media = document.createElement(kind === 'audio' ? 'audio' : 'video');
-  media.controls = true; media.playsInline = true; media.src = url; media.preload = 'metadata';
+let media = null, analyzeToken = 0;
+async function loadSource(o) {
+  o.kind = ((o.mime || '').startsWith('audio') || AUDIO_RE.test(o.name)) ? 'audio' : 'video';
+  S.src = o; S.env = null; S.hasAudio = true; S.analyzed = false;
+  $('pick').hidden = true; $('setup').hidden = false; $('results').hidden = true; $('prog').hidden = true;
+  $('fname').textContent = o.name;
+  $('videoOpts').hidden = $('musicOpts').hidden = o.kind !== 'video';
+  $('audioOpts').hidden = o.kind !== 'audio';
+  $('title').value = o.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
+  const url = o.file ? URL.createObjectURL(o.file) : fileSrc(o.uri);
+  media = document.createElement(o.kind === 'audio' ? 'audio' : 'video');
+  media.controls = true; media.playsInline = true; media.preload = 'metadata'; media.src = url;
   $('preview').replaceChildren(media);
-  duration = await new Promise(res => { media.onloadedmetadata = () => res(isFinite(media.duration) ? media.duration : 0); media.onerror = () => res(0); });
-  if (!duration) duration = await probeDuration();
-  $('end').value = fmt(duration);
-  $('fmeta').textContent = `Duración: ${fmt(duration)} · ${(f.size / 1048576).toFixed(1)} MB` + (kind === 'audio' ? ' · se convertirá en video para el estado' : '');
-  updatePlan();
+  media.ontimeupdate = drawHead;
+  await new Promise(res => { media.onloadedmetadata = res; media.onerror = res; setTimeout(res, 8000); });
+  o.duration = isFinite(media.duration) ? media.duration : 0;
+  o.w = media.videoWidth || 0; o.h = media.videoHeight || 0;
+  if (!o.duration) { await analyze(true); }
+  S.start = 0; S.end = o.duration;
+  $('fmeta').textContent = `Duración ${fmt(o.duration)}` + (o.size ? ` · ${(o.size / 1048576).toFixed(1)} MB` : '') + (o.w ? ` · ${o.w}×${o.h}` : '') + (o.kind === 'audio' ? ' · se convertirá en video para el estado' : '');
+  syncInputs(); updatePlan(); updateModeUI();
+  drawStrip();
+  if (o.kind === 'video') thumbs(url);
+  S.analyzing = analyze(false);
 }
 
-async function probeDuration() {
-  const f = await getFF();
-  lastLog.length = 0;
-  await f.createDir('/in').catch(() => {});
-  await f.mount('WORKERFS', { files: [file] }, '/in');
-  await f.exec(['-hide_banner', '-i', '/in/' + file.name]).catch(() => {});
-  await f.unmount('/in');
-  const m = lastLog.join('\n').match(/Duration: (\d+):(\d+):([\d.]+)/);
-  $('prog').classList.add('hidden');
-  return m ? (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]) : 0;
+// ---------------- análisis de audio (forma de onda y pausas) ----------------
+async function analyze(onlyDuration) {
+  const token = ++analyzeToken;
+  try {
+    const f = await getFF();
+    const inp = await mountInputs();
+    const prevStatus = $('status').textContent;
+    setStatus(onlyDuration ? 'Leyendo el archivo…' : 'Analizando el audio para los cortes inteligentes…', 0);
+    lastLog.length = 0;
+    const code = await f.exec(['-hide_banner', '-i', inp.src, '-vn', '-ac', '1', '-ar', '2000', '-f', 'f32le', 'env.raw']);
+    const log = lastLog.join('\n');
+    const d = /Duration: (\d+):(\d+):([\d.]+)/.exec(log);
+    if (d && !S.src.duration) S.src.duration = (+d[1]) * 3600 + (+d[2]) * 60 + (+d[3]);
+    if (onlyDuration) return;
+    S.hasAudio = /Stream #\d+:\d+.*Audio:/.test(log);
+    if (code !== 0) console.warn('analyze exit', code, lastLog.slice(-4).join(' | '));
+    if (code === 0 && S.hasAudio) {
+      const raw = await f.readFile('env.raw'); await f.deleteFile('env.raw');
+      const pcm = new Float32Array(raw.buffer, raw.byteOffset, Math.floor(raw.byteLength / 4));
+      const step = 2000 / ENV_HZ, n = Math.floor(pcm.length / step), env = new Float32Array(n);
+      for (let i = 0; i < n; i++) { let s = 0; for (let j = 0; j < step; j++) { const v = pcm[i * step + j]; s += v * v; } env[i] = Math.sqrt(s / step); }
+      if (token === analyzeToken) S.env = env;
+    }
+    if (token !== analyzeToken) return;
+    $('prog').hidden = !S.busy; if (prevStatus && S.busy) $('status').textContent = prevStatus;
+    S.analyzed = true; drawStrip(); updatePlan();
+  } catch (e) { console.warn('analyze', e); if (token === analyzeToken) { S.analyzed = true; updatePlan(); } if (!S.busy) $('prog').hidden = true; }
 }
 
-// ---------- plan de cortes ----------
-function range() {
-  let s = parseT($('start').value), e = parseT($('end').value);
-  if (!isFinite(s) || s < 0) s = 0; if (!isFinite(e) || e > duration) e = duration;
-  return [s, Math.max(s, e)];
+// ---------------- barra visual del tramo ----------------
+const scrub = $('scrub'), strip = $('strip');
+let thumbImgs = [];
+function thumbs(url) {
+  thumbImgs = [];
+  const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
+  const n = 10, out = [];
+  let i = 0;
+  const next = () => { if (i >= n || S.src == null) { v.removeAttribute('src'); v.load(); return; } v.currentTime = Math.min(S.src.duration - 0.1, (i + 0.5) * S.src.duration / n); };
+  v.onseeked = () => {
+    const c = document.createElement('canvas'); c.height = 72; c.width = Math.round(72 * (v.videoWidth / v.videoHeight || 1));
+    try { c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); out[i] = c; thumbImgs = out.slice(); drawStrip(); } catch {}
+    i++; next();
+  };
+  v.onloadeddata = next; v.onerror = () => {};
 }
-function segLen() { const L = +$('limit').value; return (kind === 'video' && !$('precise').checked) ? L - SAFETY : L; }
+function drawStrip() {
+  if (!S.src) return;
+  const W = scrub.clientWidth, H = scrub.clientHeight, dpr = devicePixelRatio || 1;
+  strip.width = W * dpr; strip.height = H * dpr;
+  const g = strip.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, W, H);
+  if (thumbImgs.length) {
+    const n = 10, w = W / n;
+    thumbImgs.forEach((c, i) => { if (!c) return; const sc = Math.max(w / c.width, H / c.height); const dw = c.width * sc, dh = c.height * sc; g.save(); g.beginPath(); g.rect(i * w, 0, w, H); g.clip(); g.drawImage(c, i * w + (w - dw) / 2, (H - dh) / 2, dw, dh); g.restore(); });
+  }
+  if (S.env) {
+    const env = S.env, max = env.reduce((a, b) => Math.max(a, b), 1e-4), bars = Math.floor(W / 3);
+    g.fillStyle = thumbImgs.length ? 'rgba(37,211,102,.55)' : '#25d366';
+    for (let b = 0; b < bars; b++) {
+      const a = Math.floor(b / bars * env.length), z = Math.max(a + 1, Math.floor((b + 1) / bars * env.length));
+      let m = 0; for (let k = a; k < z; k++) m = Math.max(m, env[k]);
+      const h = Math.max(2, Math.sqrt(m / max) * (thumbImgs.length ? H * 0.45 : H * 0.85));
+      g.fillRect(b * 3, thumbImgs.length ? H - h : (H - h) / 2, 2, h);
+    }
+  } else if (!thumbImgs.length) {
+    g.fillStyle = '#233138'; for (let x = 0; x < W; x += 3) g.fillRect(x, H / 2 - 1, 2, 2);
+  }
+  layoutScrub();
+}
+function layoutScrub() {
+  const D = S.src.duration || 1, W = scrub.clientWidth;
+  const xl = S.start / D * W, xr = S.end / D * W;
+  $('hL').style.left = xl + 'px'; $('hR').style.left = xr + 'px';
+  $('shL').style.cssText = `left:0;width:${xl}px`; $('shR').style.cssText = `left:${xr}px;right:0`;
+  $('hL').setAttribute('aria-valuetext', fmt(S.start)); $('hR').setAttribute('aria-valuetext', fmt(S.end));
+  drawHead();
+}
+function drawHead() { if (!S.src || !media) return; $('head').style.left = (media.currentTime / (S.src.duration || 1) * scrub.clientWidth) + 'px'; }
+function dragHandle(el, which) {
+  el.addEventListener('pointerdown', e => {
+    e.preventDefault(); e.stopPropagation(); el.setPointerCapture(e.pointerId);
+    const move = ev => {
+      const r = scrub.getBoundingClientRect(), D = S.src.duration;
+      let t = Math.max(0, Math.min(D, (ev.clientX - r.left) / r.width * D));
+      if (which === 'L') S.start = Math.min(t, S.end - 1); else S.end = Math.max(t, S.start + 1);
+      try { media.currentTime = which === 'L' ? S.start : S.end; } catch {}
+      syncInputs(); layoutScrub(); updatePlan();
+    };
+    const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); };
+    el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  });
+  el.addEventListener('keydown', e => {
+    const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d) return; e.preventDefault();
+    if (which === 'L') S.start = Math.max(0, Math.min(S.end - 1, S.start + d)); else S.end = Math.min(S.src.duration, Math.max(S.start + 1, S.end + d));
+    syncInputs(); layoutScrub(); updatePlan();
+  });
+}
+dragHandle($('hL'), 'L'); dragHandle($('hR'), 'R');
+scrub.addEventListener('pointerdown', e => { const r = scrub.getBoundingClientRect(); try { media.currentTime = (e.clientX - r.left) / r.width * S.src.duration; } catch {} drawHead(); });
+const ro = new ResizeObserver(() => { if (S.src && !$('setup').hidden) drawStrip(); }); ro.observe(scrub);
+function syncInputs() { $('start').value = fmt1(S.start).replace(/\.0$/, ''); $('end').value = fmt1(S.end).replace(/\.0$/, ''); }
+['start', 'end'].forEach(id => $(id).addEventListener('change', () => {
+  const D = S.src.duration; let s = parseT($('start').value), e = parseT($('end').value);
+  if (!isFinite(s) || s < 0) s = 0; if (!isFinite(e) || e > D) e = D; if (e <= s) e = Math.min(D, s + 1);
+  S.start = s; S.end = e; syncInputs(); layoutScrub(); updatePlan();
+}));
+
+// ---------------- plan de cortes ----------------
+function segLen() { return (S.src.kind === 'video' && S.mode === 'fast') ? S.limit - SAFETY : S.limit; }
+function quietest(a, b) {
+  // devuelve el instante más silencioso (promedio de 0,3 s) entre a y b
+  const env = S.env; if (!env) return b;
+  const w = 3; let best = b, bestV = Infinity;
+  for (let i = Math.ceil(a * ENV_HZ); i <= Math.floor(b * ENV_HZ) && i < env.length; i++) {
+    let s = 0, c = 0; for (let k = i - w; k <= i + w; k++) if (k >= 0 && k < env.length) { s += env[k]; c++; }
+    const v = s / c + (b - i / ENV_HZ) * 1e-4; // ligera preferencia por cortes tardíos
+    if (v < bestV) { bestV = v; best = i / ENV_HZ; }
+  }
+  return best;
+}
 function planParts() {
-  const [s, e] = range(), L = segLen(), parts = [];
-  for (let t = s; t < e - 0.5; t += L) parts.push([t, Math.min(L, e - t)]);
-  // evita una última parte diminuta: si dura < 3 s, se une a la anterior solo si cabe
+  if (!S.src) return [];
+  const s = S.start, e = S.end, L = segLen(), parts = [];
+  const smart = $('smart').checked && S.env;
+  let t = s;
+  while (e - t > L + 0.05) {
+    let c = t + L;
+    if (smart) { const win = Math.min(5, L * 0.3); c = quietest(c - win, c); }
+    parts.push([t, c - t]); t = c;
+  }
+  if (e - t > 0.3) parts.push([t, e - t]);
   return parts;
 }
 function updatePlan() {
-  const [s, e] = range(), parts = planParts(), tot = e - s || 1;
-  $('timeline').innerHTML = parts.map(([a, d], i) => `<div class="seg" style="left:${((a - s) / tot * 100)}%;width:${(d / tot * 100)}%">${parts.length <= 12 ? i + 1 : ''}</div>`).join('');
-  $('plan').textContent = parts.length ? `${parts.length} ${parts.length === 1 ? 'estado' : 'estados'} de hasta ${$('limit').value} s · tramo ${fmt(s)}–${fmt(e)} (${fmt(e - s)})` : 'El tramo elegido está vacío.';
-  $('go').disabled = !parts.length;
+  if (!S.src) return;
+  const parts = planParts(), D = S.src.duration || 1, W = scrub.clientWidth, tot = S.end - S.start;
+  $('cuts').innerHTML = parts.slice(1).map(([a]) => `<div class="cut" style="left:${a / D * W}px"></div>`).join('');
+  $('partsStrip').innerHTML = parts.map(([, d], i) => `<span style="flex:${d}">${parts.length <= 14 ? (i + 1) + (parts.length <= 6 ? ' · ' + Math.round(d) + ' s' : '') : ''}</span>`).join('');
+  $('plan').textContent = parts.length
+    ? `${parts.length} ${parts.length === 1 ? 'estado' : 'estados'} de hasta ${S.limit} s · tramo ${fmt(S.start)}–${fmt(S.end)} (${fmt(tot)})` + ($('smart').checked ? (S.env ? ' · cortes en pausas' : !S.analyzed ? ' · analizando pausas…' : S.hasAudio ? ' · cortes fijos' : ' · sin audio: cortes fijos') : '')
+    : 'El tramo elegido está vacío.';
+  $('go').disabled = !parts.length || S.busy;
 }
-['limit', 'start', 'end', 'precise'].forEach(id => $(id).addEventListener('input', updatePlan));
-$('setStart').onclick = () => { $('start').value = fmt(media.currentTime); updatePlan(); };
-$('setEnd').onclick = () => { $('end').value = fmt(media.currentTime); updatePlan(); };
+function segCtl(id, key, onChange) {
+  const el = $(id);
+  const paint = () => el.querySelectorAll('button').forEach(b => b.classList.toggle('on', String(S[key]) === b.dataset.v));
+  el.onclick = e => { const b = e.target.closest('button'); if (!b) return; S[key] = key === 'limit' ? +b.dataset.v : b.dataset.v; store.set(key, S[key]); paint(); onChange && onChange(); };
+  paint(); return paint;
+}
+segCtl('limitCtl', 'limit', () => { $('limitNote').hidden = S.limit !== 90; updatePlan(); });
+$('limitNote').hidden = S.limit !== 90;
+const paintMode = segCtl('modeCtl', 'mode', () => { updateModeUI(); updatePlan(); });
+function updateModeUI() {
+  if (!S.src || S.src.kind !== 'video') return;
+  const needsEncode = $('vertical').checked || $('label').checked;
+  if (needsEncode && S.mode === 'fast') { S.mode = 'exact'; paintMode(); }
+  $('modeCtl').querySelector('[data-v=fast]').disabled = needsEncode;
+  $('modeNote').textContent = S.mode === 'fast'
+    ? 'Rápido: no recomprime, termina en segundos. Cada parte queda ~2 s más corta para no pasarse del límite.'
+    : (NATIVE ? 'Exacto: usa el procesador de video del teléfono. Cada parte dura justo lo indicado.' : 'Exacto: recomprime; tarda más, pero cada parte dura justo lo indicado.')
+    + (needsEncode ? ' (Necesario para vertical o «1/3».)' : '');
+}
+['vertical', 'label'].forEach(id => $(id).addEventListener('change', updateModeUI));
+$('smart').addEventListener('change', updatePlan);
+['vertical', 'label', 'fade', 'smart', 'viz'].forEach(id => { const v = store.get('opt_' + id, null); if (v != null) $(id).checked = v; $(id).addEventListener('change', () => store.set('opt_' + id, $(id).checked)); });
 
-// ---------- fondo para canciones ----------
-async function makeBackground() {
+// ---------------- canción para el video y foto ----------------
+$('useMusic').onchange = () => { $('musicBox').hidden = !$('useMusic').checked; };
+async function pickAudioFor(kind) {
+  if (NATIVE) {
+    try { const r = await WA.pickFile({ types: [kind === 'cover' ? 'image/*' : 'audio/*'] }); if (r && r.uri) return { uri: r.uri, name: r.name, mime: r.mime }; return null; }
+    catch (e) { if (/cancel/i.test(e.message || '')) return null; }
+  }
+  return new Promise(res => { const inp = $(kind === 'cover' ? 'cover' : 'musicFile'); inp.value = ''; inp.onchange = () => { const f = inp.files[0]; res(f ? { file: f, name: f.name, mime: f.type } : null); }; inp.click(); });
+}
+$('pickMusic').onclick = async () => {
+  const m = await pickAudioFor('music'); if (!m) return;
+  S.music = m; $('musicName').textContent = m.name;
+  const a = $('musicPrev'); a.hidden = false; a.src = m.file ? URL.createObjectURL(m.file) : fileSrc(m.uri);
+  a.onloadedmetadata = () => { if (isFinite(a.duration)) m.duration = a.duration; };
+};
+$('musicPrev').addEventListener('pause', e => { if (e.target.currentTime > 0) $('musicStart').value = fmt(e.target.currentTime); });
+$('pickCover').onclick = async () => {
+  const c = await pickAudioFor('cover'); if (!c) return;
+  S.cover = c.file || await ensureFile(c); $('pickCover').textContent = '✓ ' + c.name.slice(0, 24);
+};
+
+// ---------------- imágenes generadas ----------------
+async function canvasPNG(c) { const b = await new Promise(r => c.toBlob(r, 'image/png')); return new Uint8Array(await b.arrayBuffer()); }
+async function makeBackground(viz) {
   const W = 720, H = 1280, c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
-  const coverFile = $('cover').files[0];
-  if (coverFile) {
-    const img = await createImageBitmap(coverFile);
+  if (S.cover) {
+    const img = await createImageBitmap(S.cover);
     const sc = Math.max(W / img.width, H / img.height);
-    g.filter = 'blur(40px) brightness(.55)';
+    g.filter = 'blur(40px) brightness(.5)';
     g.drawImage(img, (W - img.width * sc) / 2, (H - img.height * sc) / 2, img.width * sc, img.height * sc);
     g.filter = 'none';
-    const s2 = Math.min(600 / img.width, 600 / img.height);
-    const w = img.width * s2, h = img.height * s2;
-    g.save(); g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 40;
-    g.drawImage(img, (W - w) / 2, 280 + (600 - h) / 2, w, h); g.restore();
+    const s2 = Math.min(600 / img.width, 600 / img.height), w = img.width * s2, h = img.height * s2;
+    g.save(); g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 40; g.drawImage(img, (W - w) / 2, 230 + (600 - h) / 2, w, h); g.restore();
   } else {
     const gr = g.createLinearGradient(0, 0, W, H);
     gr.addColorStop(0, '#075e54'); gr.addColorStop(.55, '#128c7e'); gr.addColorStop(1, '#0b141a');
     g.fillStyle = gr; g.fillRect(0, 0, W, H);
-    g.globalAlpha = .18; g.fillStyle = '#25d366';
-    for (let i = 0; i < 48; i++) { const h = 40 + Math.abs(Math.sin(i * 1.7) * Math.cos(i * .6)) * 380; g.fillRect(24 + i * 14.4, 640 - h / 2, 8, h); }
-    g.globalAlpha = 1;
-    g.fillStyle = '#e9edef'; g.font = '700 220px Rubik, sans-serif'; g.textAlign = 'center'; g.fillText('♪', W / 2, 700);
+    if (!viz) {
+      g.globalAlpha = .18; g.fillStyle = '#25d366';
+      for (let i = 0; i < 48; i++) { const h = 40 + Math.abs(Math.sin(i * 1.7) * Math.cos(i * .6)) * 380; g.fillRect(24 + i * 14.4, 640 - h / 2, 8, h); }
+      g.globalAlpha = 1;
+    }
+    g.fillStyle = '#e9edef'; g.font = '700 160px Rubik, sans-serif'; g.textAlign = 'center'; g.fillText('♪', W / 2, viz ? 420 : 700);
   }
   const t = $('title').value.trim();
   if (t) {
     g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.font = '700 52px Rubik, sans-serif';
+    g.shadowColor = 'rgba(0,0,0,.4)'; g.shadowBlur = 12;
     const words = t.split(/\s+/), lines = []; let line = '';
     for (const w of words) { const test = line ? line + ' ' + w : w; if (g.measureText(test).width > W - 100 && line) { lines.push(line); line = w; } else line = test; }
     lines.push(line);
-    lines.slice(0, 3).forEach((l, i) => g.fillText(l, W / 2, 1010 + i * 62));
+    lines.slice(0, 2).forEach((l, i) => g.fillText(l, W / 2, 940 + i * 62));
   }
-  const blob = await new Promise(r => c.toBlob(r, 'image/png'));
-  return new Uint8Array(await blob.arrayBuffer());
+  return canvasPNG(c);
+}
+async function makeLabel(i, n) {
+  const c = document.createElement('canvas'); c.width = 170; c.height = 76;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(0,0,0,.55)'; g.beginPath(); g.roundRect(0, 0, 170, 76, 38); g.fill();
+  g.fillStyle = '#fff'; g.font = '700 40px Rubik, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(`${i}/${n}`, 85, 40);
+  return canvasPNG(c);
 }
 
-// ---------- cortar ----------
-$('go').onclick = async () => {
-  $('go').disabled = true; $('reset').disabled = true;
-  outputs.forEach(o => URL.revokeObjectURL(o.url)); outputs = [];
-  try {
-    const f = await getFF();
-    await f.createDir('/in').catch(() => {});
-    await f.mount('WORKERFS', { files: [file] }, '/in');
-    const input = '/in/' + file.name;
-    const [s, e] = range(), parts = planParts();
-    expectedTotal = e - s; doneBefore = 0;
-    const base = file.name.replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N} _-]+/gu, '').trim().slice(0, 40) || 'estado';
-
-    if (kind === 'video' && !$('precise').checked) {
-      // modo rápido: copia sin recomprimir, corta en el fotograma clave más cercano
-      setStatus('Cortando sin recomprimir…', 0.05);
-      await f.exec(['-ss', String(s), '-i', input, '-t', String(e - s), '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy',
-        '-f', 'segment', '-segment_time', String(segLen()), '-reset_timestamps', '1', '-avoid_negative_ts', 'make_zero', 'p%03d.mp4']);
-      const list = (await f.listDir('/')).filter(x => /^p\d{3}\.mp4$/.test(x.name)).map(x => x.name).sort();
-      for (const n of list) await collect(n, base);
-    } else {
-      let bg = null;
-      if (kind === 'audio') { setStatus('Preparando la imagen…', 0.02); bg = await makeBackground(); await f.writeFile('bg.png', bg); }
-      for (let i = 0; i < parts.length; i++) {
-        const [a, d] = parts[i]; doneBefore = a - s;
-        setStatus(`Procesando parte ${i + 1} de ${parts.length}…`);
-        const out = `p${String(i).padStart(3, '0')}.mp4`;
-        let args;
-        if (kind === 'audio') {
-          const fade = $('fade').checked ? ['-af', `afade=t=in:d=0.4,afade=t=out:st=${Math.max(0, d - 1.2).toFixed(2)}:d=1.2`] : [];
-          args = ['-loop', '1', '-framerate', '2', '-i', 'bg.png', '-ss', String(a), '-t', String(d), '-i', input,
-            '-map', '0:v', '-map', '1:a:0', '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'stillimage', '-r', '10', '-pix_fmt', 'yuv420p',
-            ...fade, '-c:a', 'aac', '-b:a', '160k', '-t', String(d), '-shortest', '-movflags', '+faststart', out];
-        } else {
-          args = ['-ss', String(a), '-i', input, '-t', String(d), '-map', '0:v:0', '-map', '0:a:0?',
-            '-vf', "scale='if(gt(iw,ih),min(1280,iw),-2)':'if(gt(iw,ih),-2,min(1280,ih))'",
-            '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '24', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', out];
-        }
-        await f.exec(args);
-        await collect(out, base);
-      }
-    }
-    await f.unmount('/in');
-    setStatus(`Listo: ${outputs.length} ${outputs.length === 1 ? 'parte' : 'partes'}.`, 1);
-    render();
-  } catch (err) {
-    console.error(err);
-    setStatus('No se pudo procesar el archivo. Si es muy grande, prueba con un tramo más corto o un video de menor tamaño. ' + (lastLog.slice(-1)[0] || ''), 0);
-  }
-  $('go').disabled = false; $('reset').disabled = false;
-};
-
-async function collect(name, base) {
-  const data = await ff.readFile(name);
-  await ff.deleteFile(name);
-  const i = outputs.length + 1;
-  const fileOut = new File([data.buffer], `${base} - parte ${i}.mp4`, { type: 'video/mp4' });
-  const o = { file: fileOut, url: URL.createObjectURL(fileOut), dur: 0, path: null };
-  if (NATIVE) o.path = await saveNative(fileOut, `parte-${i}.mp4`);
-  outputs.push(o);
+// ---------------- armado de comandos ffmpeg ----------------
+function fadeF(d) { return $('fade').checked ? `afade=t=in:d=0.4,afade=t=out:st=${Math.max(0, d - 1).toFixed(2)}:d=1,` : ''; }
+function audioGraph(d, srcIdx, musicIdx) {
+  // devuelve [filtros, etiqueta de salida] o null si no hay audio
+  const m = musicIdx != null, mix = m && $('musicMode').value === 'mix' && S.hasAudio;
+  if (m && !mix) return [`[${musicIdx}:a]${fadeF(d)}aresample=44100[aout]`, '[aout]'];
+  if (mix) return [`[${srcIdx}:a]volume=0.3[ao];[${musicIdx}:a]volume=1[am];[ao][am]amix=inputs=2:duration=first:normalize=0,${fadeF(d)}aresample=44100[aout]`, '[aout]'];
+  if (!S.hasAudio) return null;
+  return [`[${srcIdx}:a]${fadeF(d)}aresample=44100[aout]`, '[aout]'];
 }
+function musicOffset(a) {
+  // la canción sigue de una parte a la siguiente; si se acaba, vuelve a empezar
+  const off = Math.max(0, (parseT($('musicStart').value) || 0) + (a - S.start)), md = S.music && S.music.duration;
+  return md > 2 ? off % md : off;
+}
+const AENC = ['-c:a', 'aac', '-b:a', '128k', '-ac', '2'];
 
-async function saveNative(blob, name) {
+async function ffVideoExact(inp, a, d, i, n, out, onP) {
+  const args = ['-ss', String(a), '-t', String(d), '-i', inp.src];
+  let idx = 1, mIdx = null, lIdx = null;
+  if (inp.music) { args.push('-stream_loop', '-1', '-ss', String(musicOffset(a)), '-t', String(d), '-i', inp.music); mIdx = idx++; }
+  if ($('label').checked) { await ff.writeFile('label.png', await makeLabel(i, n)); args.push('-i', 'label.png'); lIdx = idx++; }
+  const fs = [];
+  if ($('vertical').checked) {
+    fs.push('[0:v]split[b][f]', '[b]scale=180:320:force_original_aspect_ratio=increase,crop=180:320,boxblur=10:2,scale=720:1280,setsar=1[bg]',
+      '[f]scale=720:1280:force_original_aspect_ratio=decrease,setsar=1[fg]', '[bg][fg]overlay=(W-w)/2:(H-h)/2[v0]');
+  } else fs.push("[0:v]scale='if(gt(iw,ih),-2,min(720,iw))':'if(gt(iw,ih),min(720,ih),-2)',setsar=1[v0]");
+  if (lIdx != null) fs.push(`[v0][${lIdx}:v]overlay=W-w-28:60[vout]`); else fs.push('[v0]null[vout]');
+  const ag = audioGraph(d, 0, mIdx); if (ag) fs.push(ag[0]);
+  args.push('-filter_complex', fs.join(';'), '-map', '[vout]', ...(ag ? ['-map', ag[1]] : []),
+    '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '24', '-pix_fmt', 'yuv420p', ...AENC, '-t', String(d), '-movflags', '+faststart', out);
+  await run(args, d, onP);
+}
+async function ffAudioPart(inp, a, d, i, n, out, onP, bgReady) {
+  const viz = $('viz').checked, fr = viz ? 15 : 2;
+  const args = ['-loop', '1', '-framerate', String(fr), '-i', 'bg.png', '-ss', String(a), '-t', String(d), '-i', inp.src];
+  let lIdx = null;
+  if ($('label').checked) { await ff.writeFile('label.png', await makeLabel(i, n)); args.push('-i', 'label.png'); lIdx = 2; }
+  const fs = [`[1:a]${fadeF(d)}aresample=44100${viz ? ',asplit[aout][as]' : '[aout]'}`];
+  let v = '[0:v]';
+  if (viz) {
+    const y = S.cover ? 1040 : 520, h = S.cover ? 200 : 300;
+    fs.push(`[as]showfreqs=s=640x${h}:mode=bar:ascale=sqrt:fscale=log:colors=0x25d366:win_size=1024:rate=15,colorkey=0x000000:0.15[wv]`, `[0:v][wv]overlay=40:${y}:shortest=1[v1]`);
+    v = '[v1]';
+  }
+  if (lIdx != null) { fs.push(`${v}[2:v]overlay=W-w-28:60[v2]`); v = '[v2]'; }
+  fs.push(`${v}format=yuv420p[vout]`);
+  args.push('-filter_complex', fs.join(';'), '-map', '[vout]', '-map', '[aout]', '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'stillimage', '-r', String(viz ? 15 : 10),
+    ...AENC, '-t', String(d), '-shortest', '-movflags', '+faststart', out);
+  await run(args, d, onP);
+}
+async function probeDur(path) { lastLog.length = 0; await ff.exec(['-hide_banner', '-i', path]); const m = /Duration: (\d+):(\d+):([\d.]+)/.exec(lastLog.join('\n')); return m ? (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]) : 0; }
+
+// ---------------- guardar partes (historial) ----------------
+const IDB = (() => {
+  let dbp = null;
+  const db = () => dbp || (dbp = new Promise((res, rej) => { const r = indexedDB.open('estados', 1); r.onupgradeneeded = () => r.result.createObjectStore('parts'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+  const tx = async (mode, fn) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction('parts', mode); const r = fn(t.objectStore('parts')); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); }); };
+  return { put: (k, v) => tx('readwrite', s => s.put(v, k)), get: (k) => tx('readonly', s => s.get(k)), del: (k) => tx('readwrite', s => s.delete(k)) };
+})();
+async function saveBytes(job, i, bytes) {
+  const name = `${job.base} - parte ${i}.mp4`;
+  if (NATIVE) {
+    const blob = new Blob([bytes], { type: 'video/mp4' });
+    const path = await writeNative(blob, job.id, `parte-${i}.mp4`);
+    return { name, path, url: fileSrc(path) + '?v=' + Date.now() };
+  }
+  const blob = new Blob([bytes], { type: 'video/mp4' });
+  try { await IDB.put(job.id + '/' + i, blob); } catch {}
+  return { name, url: URL.createObjectURL(blob), file: new File([blob], name, { type: 'video/mp4' }) };
+}
+async function writeNative(blob, dir, name) {
   const CH = 3 * 1024 * 1024; let path = null;
   for (let off = 0; off < blob.size || off === 0; off += CH) {
     const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(blob.slice(off, off + CH)); });
-    path = (await WA.writeChunk({ name, data: b64, append: off > 0 })).path;
+    path = (await WA.writeChunk({ dir, name, data: b64, append: off > 0 })).path;
     if (blob.size === 0) break;
   }
   return path;
 }
+function saveHistory(job) {
+  const h = store.get('historial', []).filter(j => j.id !== job.id);
+  h.unshift({ id: job.id, base: job.base, date: job.date, limit: job.limit, parts: job.parts.map(p => ({ name: p.name, path: p.path || null })) });
+  const drop = h.splice(12);
+  drop.forEach(j => deleteJobFiles(j));
+  store.set('historial', h); renderHistory();
+}
+async function deleteJobFiles(j) {
+  if (NATIVE) { try { await WA.deletePath({ dir: j.id }); } catch {} }
+  else for (let i = 1; i <= j.parts.length; i++) { try { await IDB.del(j.id + '/' + i); } catch {} }
+}
+function renderHistory() {
+  const h = store.get('historial', []);
+  $('histCard').hidden = !h.length;
+  $('hist').innerHTML = h.map(j => `<li><div class="t"><b>${esc(j.base)}</b><span class="muted">${j.parts.length} ${j.parts.length === 1 ? 'parte' : 'partes'} · ${j.limit} s · ${new Date(j.date).toLocaleString('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span></div>
+    <button class="small" data-open="${esc(j.id)}" type="button">Ver</button><button class="small" data-del="${esc(j.id)}" type="button" aria-label="Borrar">Borrar</button></li>`).join('');
+}
+$('hist').onclick = async e => {
+  const o = e.target.closest('[data-open]'), d = e.target.closest('[data-del]');
+  const h = store.get('historial', []);
+  if (d) { const j = h.find(x => x.id === d.dataset.del); if (j) await deleteJobFiles(j); store.set('historial', h.filter(x => x.id !== d.dataset.del)); renderHistory(); }
+  if (o) {
+    const j = h.find(x => x.id === o.dataset.open); if (!j) return;
+    const parts = [];
+    for (let i = 0; i < j.parts.length; i++) {
+      const p = j.parts[i];
+      if (NATIVE) parts.push({ name: p.name, path: p.path, url: fileSrc(p.path) });
+      else { const b = await IDB.get(j.id + '/' + (i + 1)).catch(() => null); if (b) parts.push({ name: p.name, url: URL.createObjectURL(b), file: new File([b], p.name, { type: 'video/mp4' }) }); }
+    }
+    if (!parts.length) { alertMsg('Los archivos de este corte ya no están disponibles.'); return; }
+    S.job = { ...j, parts }; renderResults();
+  }
+};
+function alertMsg(t) { setStatus(t, null); $('prog').hidden = $('setup').hidden; if ($('setup').hidden) { $('resHelp').textContent = t; } }
 
-function render() {
-  const limit = +$('limit').value;
-  $('results').classList.remove('hidden');
-  $('parts').innerHTML = outputs.map((o, i) => `
-    <div class="part">
-      <video src="${o.url}#t=0.1" controls playsinline preload="metadata" data-i="${i}"></video>
+// ---------------- procesar ----------------
+$('go').onclick = async () => {
+  if (S.busy) return;
+  const parts = planParts(); if (!parts.length) return;
+  S.busy = true; $('go').disabled = true; $('reset').disabled = true;
+  if (S.analyzing) { setStatus('Terminando el análisis del audio…', null); await S.analyzing; }
+  if ($('useMusic').checked && !S.music) { $('useMusic').checked = false; $('musicBox').hidden = true; }
+  const base = S.src.name.replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N} _-]+/gu, '').trim().slice(0, 40) || 'estado';
+  const job = { id: 'j' + Date.now().toString(36), base, date: Date.now(), limit: S.limit, parts: [] };
+  const n = parts.length, kind = S.src.kind;
+  const tick = (i, t) => setBar((i + t) / n);
+  const t0 = performance.now();
+  try {
+    let usedNative = false;
+    if (kind === 'video' && S.mode === 'exact' && NATIVE && S.src.uri) {
+      try { await nativeParts(job, parts); usedNative = true; }
+      catch (e) { console.warn('native failed', e); job.parts = []; setStatus('El procesador del teléfono no pudo con este video; uso el modo alternativo…', 0); }
+    }
+    if (!usedNative) {
+      await getFF();
+      const inp = await mountInputs();
+      if (kind === 'audio') {
+        setStatus('Preparando la imagen…', 0);
+        await ff.writeFile('bg.png', await makeBackground($('viz').checked));
+        for (let i = 0; i < n; i++) {
+          const [a, d] = parts[i]; setStatus(`Creando parte ${i + 1} de ${n}…`);
+          await ffAudioPart(inp, a, d, i + 1, n, 'o.mp4', t => tick(i, t));
+          job.parts.push(await saveBytes(job, i + 1, await takeFile('o.mp4')));
+        }
+      } else if (S.mode === 'fast') {
+        setStatus('Cortando sin recomprimir…', 0.02);
+        const times = parts.slice(1).map(([a]) => (a - S.start).toFixed(3)).join(',');
+        const segArgs = times ? ['-f', 'segment', '-segment_times', times, '-reset_timestamps', '1', 'p%03d.mp4'] : ['p000.mp4'];
+        await run(['-ss', String(S.start), '-t', String(S.end - S.start), '-i', inp.src, '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy', '-avoid_negative_ts', 'make_zero', ...segArgs], S.end - S.start, t => setBar(t * 0.5));
+        const list = (await ff.listDir('/')).filter(x => /^p\d{3}\.mp4$/.test(x.name)).map(x => x.name).sort();
+        const post = $('fade').checked && S.hasAudio || !!inp.music;
+        for (let i = 0; i < list.length; i++) {
+          let name = list[i];
+          if (post) {
+            setStatus(`Ajustando el audio de la parte ${i + 1} de ${list.length}…`);
+            const d = await probeDur(name), a = parts[i] ? parts[i][0] : S.start;
+            const args = ['-i', name]; let mIdx = null;
+            if (inp.music) { args.push('-stream_loop', '-1', '-ss', String(musicOffset(a)), '-t', String(d), '-i', inp.music); mIdx = 1; }
+            const ag = audioGraph(d, 0, mIdx);
+            args.push(...(ag ? ['-filter_complex', ag[0], '-map', '0:v', '-map', ag[1]] : ['-map', '0:v']), '-c:v', 'copy', ...AENC, '-t', String(d), '-movflags', '+faststart', 'q.mp4');
+            await run(args, d, t => setBar(0.5 + (i + t) / list.length * 0.5));
+            await ff.deleteFile(name); name = 'q.mp4';
+          }
+          job.parts.push(await saveBytes(job, i + 1, await takeFile(name)));
+          setBar(0.5 + (i + 1) / list.length * 0.5);
+        }
+      } else {
+        for (let i = 0; i < n; i++) {
+          const [a, d] = parts[i]; setStatus(`Procesando parte ${i + 1} de ${n}…`);
+          await ffVideoExact(inp, a, d, i + 1, n, 'o.mp4', t => tick(i, t));
+          job.parts.push(await saveBytes(job, i + 1, await takeFile('o.mp4')));
+        }
+      }
+    }
+    const secs = Math.round((performance.now() - t0) / 1000);
+    setStatus(`Listo: ${job.parts.length} ${job.parts.length === 1 ? 'parte' : 'partes'} en ${secs} s${usedNative ? ' (procesador del teléfono)' : ''}.`, 1);
+    S.job = job; saveHistory(job); renderResults();
+  } catch (err) {
+    console.error(err);
+    setStatus('No se pudo procesar el archivo: ' + (err.message || err) + '. Prueba con un tramo más corto o el modo Rápido.', 0);
+  }
+  S.busy = false; $('go').disabled = false; $('reset').disabled = false;
+};
+async function takeFile(name) { const data = await ff.readFile(name); await ff.deleteFile(name); return data; }
+
+// ---------------- procesador del teléfono (Android) ----------------
+async function nativeParts(job, parts) {
+  const n = parts.length;
+  const off = WA.addListener ? await WA.addListener('progress', r => setBar((r.index - 1 + r.progress) / n)) : null;
+  try {
+    for (let i = 0; i < n; i++) {
+      const [a, d] = parts[i];
+      setStatus(`Procesando parte ${i + 1} de ${n} con el procesador del teléfono…`);
+      const label = $('label').checked ? await blobToB64(new Blob([await makeLabel(i + 1, n)])) : null;
+      const r = await WA.transcode({
+        input: S.src.uri, dir: job.id, name: `parte-${i + 1}.mp4`, index: i + 1,
+        startMs: Math.round(a * 1000), durMs: Math.round(d * 1000),
+        width: S.src.w, height: S.src.h, vertical: $('vertical').checked, label,
+        fade: $('fade').checked,
+        hasAudio: S.hasAudio,
+        music: $('useMusic').checked && S.music && S.music.uri ? { uri: S.music.uri, startMs: Math.round(musicOffset(a) * 1000), durationMs: Math.round((S.music.duration || 0) * 1000), mix: $('musicMode').value === 'mix' } : null
+      });
+      job.parts.push({ name: `${job.base} - parte ${i + 1}.mp4`, path: r.path, url: fileSrc(r.path) + '?v=' + Date.now() });
+    }
+  } finally { if (off && off.remove) off.remove(); }
+}
+function blobToB64(b) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(b); }); }
+
+// ---------------- resultados y publicación ----------------
+function renderResults() {
+  const job = S.job, limit = job.limit;
+  $('results').hidden = false;
+  $('resTitle').textContent = job.base;
+  $('resHelp').innerHTML = NATIVE
+    ? 'Mira cada parte. <b>Publicar todas en orden</b> te lleva a WhatsApp una parte tras otra; tú solo confirmas cada una.'
+    : 'Mira cada parte. Toca <b>Compartir</b> y elige <b>WhatsApp → Mi estado</b>, o usa <b>Publicar todas en orden</b>.';
+  $('parts').innerHTML = job.parts.map((o, i) => `
+    <div class="part" id="part${i}">
+      <video src="${esc(o.url)}#t=0.1" controls playsinline preload="metadata" data-i="${i}"></video>
       <div class="info"><b>Parte ${i + 1}</b><span class="tag" id="d${i}">…</span></div>
       <div class="acts">${NATIVE
         ? `<button class="primary" data-status="${i}" type="button">Subir a mi estado</button><button data-save="${i}" type="button">Guardar</button>`
-        : `<button class="primary" data-share="${i}" type="button">Compartir</button><a href="${o.url}" download="${o.file.name.replace(/"/g, '')}">Guardar</a>`}</div>
+        : `<button class="primary" data-share="${i}" type="button">Compartir</button><a href="${esc(o.url)}" download="${esc(o.name)}">Guardar</a>`}</div>
     </div>`).join('');
   $('parts').querySelectorAll('video').forEach(v => v.addEventListener('loadedmetadata', () => {
     const i = +v.dataset.i, d = v.duration, t = $('d' + i);
-    t.textContent = fmt(d) + (d > limit + 0.3 ? ' · excede el límite' : '');
-    t.classList.toggle('warn', d > limit + 0.3);
+    const over = d > limit + 0.3;
+    t.textContent = fmt1(d).replace(/\.\d$/, '') + (over ? ' · excede' : ''); t.classList.toggle('warn', over);
   }));
-  $('parts').querySelectorAll('[data-share]').forEach(b => b.onclick = () => share([outputs[+b.dataset.share].file]));
-  $('parts').querySelectorAll('[data-status]').forEach(b => b.onclick = async () => {
-    const o = outputs[+b.dataset.status];
-    try { await WA.shareToStatus({ path: o.path, app: waApp }); b.textContent = 'Abierto en WhatsApp ✓'; }
-    catch (e) { setStatus(e.message || 'No se pudo abrir WhatsApp'); }
-  });
-  $('parts').querySelectorAll('[data-save]').forEach(b => b.onclick = async () => {
-    const o = outputs[+b.dataset.save];
-    try { await WA.saveToGallery({ path: o.path, name: o.file.name }); b.textContent = 'Guardado ✓'; b.disabled = true; }
-    catch (e) { setStatus(e.message || 'No se pudo guardar'); }
-  });
-  $('shareAll').classList.toggle('hidden', outputs.length < 2);
+  $('queueBtn').hidden = job.parts.length < 2;
+  $('shareAll').hidden = job.parts.length < 2;
   $('results').scrollIntoView({ behavior: 'smooth' });
 }
-
-async function share(files) {
-  if (navigator.canShare && navigator.canShare({ files })) {
-    try { await navigator.share({ files, title: 'Estado' }); }
-    catch (e) { if (e.name !== 'AbortError') setStatus('No se pudo abrir el menú de compartir: ' + e.message); }
-  } else {
-    setStatus('Este navegador no permite compartir archivos. Usa «Guardar» y súbelo desde WhatsApp → Estados. En Android usa Chrome; en iPhone, Safari.');
+async function publishOne(i) {
+  const o = S.job.parts[i];
+  if (NATIVE) { await WA.shareToStatus({ path: o.path, app: waApp }); }
+  else {
+    const files = [o.file];
+    if (!(navigator.canShare && navigator.canShare({ files }))) throw new Error('Este navegador no permite compartir archivos: usa «Guardar» y súbelo desde WhatsApp.');
+    await navigator.share({ files });
   }
+  const el = $('part' + i); if (el) el.classList.add('sent');
 }
+$('parts').onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  try {
+    if (b.dataset.share != null || b.dataset.status != null) { await publishOne(+(b.dataset.share ?? b.dataset.status)); b.textContent = NATIVE ? 'Abierto en WhatsApp ✓' : 'Compartido ✓'; }
+    if (b.dataset.save != null) { const o = S.job.parts[+b.dataset.save]; await WA.saveToGallery({ path: o.path, name: o.name }); b.textContent = 'Guardado ✓'; b.disabled = true; }
+  } catch (err) { if (err.name !== 'AbortError') alertMsg(err.message || 'No se pudo completar'); }
+};
 $('shareAll').onclick = async () => {
-  if (NATIVE) { try { await WA.shareFiles({ paths: outputs.map(o => o.path), app: waApp }); } catch (e) { setStatus(e.message); } }
-  else share(outputs.map(o => o.file));
+  try {
+    if (NATIVE) await WA.shareFiles({ paths: S.job.parts.map(o => o.path), app: waApp });
+    else await navigator.share({ files: S.job.parts.map(o => o.file) });
+  } catch (err) { if (err.name !== 'AbortError') alertMsg(err.message || 'No se pudo compartir'); }
 };
 
+// cola: publicar todas en orden
+let qi = 0;
+function openSheet() {
+  const n = S.job.parts.length;
+  $('sheetTitle').textContent = qi < n ? `Parte ${qi + 1} de ${n}` : '¡Listo! Publicaste todas las partes';
+  $('sheetDots').innerHTML = S.job.parts.map((_, i) => `<i class="${i < qi ? 'done' : ''}"></i>`).join('');
+  $('sheetGo').hidden = qi >= n;
+  $('sheetGo').textContent = qi === 0 ? 'Publicar parte 1' : `Publicar parte ${qi + 1}`;
+  $('sheetStop').textContent = qi >= n ? 'Cerrar' : 'Terminar';
+  const v = $('sheetVid'); if (qi < n) { v.src = S.job.parts[qi].url + '#t=0.1'; v.hidden = false; } else v.hidden = true;
+  $('sheet').classList.add('open');
+}
+$('queueBtn').onclick = () => { qi = 0; openSheet(); };
+$('sheetStop').onclick = () => $('sheet').classList.remove('open');
+$('sheetGo').onclick = async () => {
+  $('sheetGo').disabled = true;
+  try { await publishOne(qi); qi++; }
+  catch (err) { if (err.name !== 'AbortError') alertMsg(err.message || 'No se pudo publicar'); }
+  $('sheetGo').disabled = false; openSheet();
+};
+
+// ---------------- arranque ----------------
+renderHistory();
 if (NATIVE) {
-  document.querySelector('#results .muted').innerHTML = 'Mira cada parte y toca <b>Subir a mi estado</b>: se abre WhatsApp listo para publicar. «Compartir todas» envía todas juntas (elige <b>Mi estado</b> arriba de la lista).';
-  $('drop').querySelector('.muted').textContent = 'También puedes compartir un video desde tu galería hacia esta app';
+  $('dropHint').textContent = 'También puedes compartir un video desde tu galería hacia esta app';
   WA.info().then(r => {
     if (r.whatsapp && r.business) {
       const d = document.createElement('div');
-      d.innerHTML = '<label for="waApp">Publicar con</label><select id="waApp"><option value="">WhatsApp</option><option value="business">WhatsApp Business</option></select>';
-      $('setup').querySelector('.grid').appendChild(d);
-      $('waApp').onchange = e => { waApp = e.target.value; };
+      d.innerHTML = '<label for="waApp" style="margin-top:12px">Publicar con</label><select id="waApp"><option value="">WhatsApp</option><option value="business">WhatsApp Business</option></select>';
+      document.querySelector('details.opts').appendChild(d);
+      $('waApp').value = waApp = store.get('waApp', '');
+      $('waApp').onchange = e => { waApp = e.target.value; store.set('waApp', waApp); };
     } else if (!r.whatsapp && r.business) waApp = 'business';
-    else if (!r.whatsapp && !r.business) setStatus('No encontré WhatsApp instalado. Podrás cortar y guardar en la galería igualmente.');
   }).catch(() => {});
   let lastShared = '';
-  const openShared = async r => {
-    if (r && r.path && r.path + r.name === lastShared) return;
-    if (r && r.path) lastShared = r.path + r.name;
-    if (!r || !r.path) { if (r && r.error) setStatus('No se pudo abrir el archivo compartido: ' + r.error); return; }
-    const blob = await (await fetch(window.Capacitor.convertFileSrc(r.path))).blob();
-    load(new File([blob], r.name || 'compartido', { type: r.mime || blob.type }));
+  const openShared = r => {
+    if (!r || !r.path) return;
+    if (r.path + r.name === lastShared) return; lastShared = r.path + r.name;
+    loadSource({ uri: 'file://' + r.path, name: r.name || 'compartido', mime: r.mime });
   };
   WA.addListener('sharedFile', r => { WA.getSharedFile(); openShared(r); });
   WA.getSharedFile().then(openShared).catch(() => {});
-  WA.clearOutputs().catch(() => {});
 } else if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 </script>
