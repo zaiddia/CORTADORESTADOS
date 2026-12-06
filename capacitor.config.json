@@ -1,0 +1,6 @@
+{
+  "appId": "co.cortador.estados",
+  "appName": "Cortador Estados",
+  "webDir": "www",
+  "android": { "allowMixedContent": false }
+}

@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b141a">
+<title>Cortador para Estados</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b141a;--card:#111b21;--line:#233138;--ink:#e9edef;--muted:#8696a0;--accent:#25d366;--accent2:#00a884;--warn:#ffb02e}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+main{max-width:760px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) 16px calc(80px + env(safe-area-inset-bottom))}
+h1{font-size:clamp(26px,6vw,36px);line-height:1.1;margin:8px 0 6px;font-weight:700}
+h2{font-size:19px;margin:0 0 12px}
+p{margin:0 0 10px}.muted{color:var(--muted);font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-top:16px}
+.drop{display:grid;place-items:center;text-align:center;border:2px dashed var(--line);border-radius:16px;padding:28px 16px;cursor:pointer;transition:border-color .2s}
+.drop:hover,.drop.over{border-color:var(--accent)}
+.drop strong{font-size:18px}
+input[type=file]{display:none}
+label{display:block;font-size:14px;color:var(--muted);margin-bottom:4px}
+input,select{font:inherit;font-size:16px;color:var(--ink);background:#0b141a;border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;min-height:44px}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.chk{display:flex;gap:10px;align-items:center;font-size:15px;color:var(--ink);margin-top:12px}
+.chk input{width:22px;min-height:22px;accent-color:var(--accent)}
+button{font:inherit;font-weight:500;border:0;border-radius:999px;min-height:46px;padding:10px 20px;cursor:pointer;background:var(--line);color:var(--ink)}
+button.primary{background:var(--accent);color:#04210f}
+button:disabled{opacity:.5;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+.preview video,.preview audio{width:100%;max-height:360px;border-radius:12px;background:#000}
+.timeline{position:relative;height:44px;border-radius:10px;background:#0b141a;border:1px solid var(--line);overflow:hidden;margin-top:12px}
+.seg{position:absolute;top:0;bottom:0;display:grid;place-items:center;font-size:13px;font-weight:500;color:#04210f;border-right:2px solid var(--card)}
+.seg:nth-child(odd){background:var(--accent)}.seg:nth-child(even){background:var(--accent2)}
+.bar{height:10px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:10px}
+.bar>i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+.parts{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px;margin-top:12px}
+.part{background:#0b141a;border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+.part video{width:100%;aspect-ratio:9/16;object-fit:contain;background:#000;display:block}
+.part .info{padding:10px 12px;display:flex;justify-content:space-between;font-size:14px}
+.part .acts{display:flex;gap:8px;padding:0 10px 12px}
+.part .acts>*{flex:1;text-align:center}
+.part a{display:inline-grid;place-items:center;min-height:46px;border-radius:999px;background:var(--line);color:var(--ink);text-decoration:none;font-weight:500}
+.tag{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--line)}.tag.warn{background:var(--warn);color:#2a1a00}
+.hidden{display:none!important}
+.steps{margin:0;padding-left:20px;color:var(--muted);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Cortador para Estados de WhatsApp</h1>
+  <p class="muted">Divide videos y canciones en partes que caben en un estado, revisa cada una y compártela directo a «Mi estado». Todo se procesa en tu teléfono: nada se sube a ningún servidor.</p>
+
+  <section class="card" id="pick">
+    <div class="drop" id="drop" role="button" tabindex="0">
+      <div><strong>Elige un video o una canción</strong><br><span class="muted">MP4, MOV, MP3, M4A, WAV… o arrástralo aquí</span></div>
+    </div>
+    <input type="file" id="file" accept="video/*,audio/*">
+  </section>
+
+  <section class="card hidden" id="setup">
+    <h2 id="fname">Archivo</h2>
+    <div class="preview" id="preview"></div>
+    <p class="muted" id="fmeta"></p>
+    <div class="grid" style="margin-top:12px">
+      <div><label for="limit">Duración máxima por estado</label>
+        <select id="limit"><option value="30">30 segundos</option><option value="60" selected>60 segundos</option><option value="90">90 segundos (si tu WhatsApp ya lo permite)</option></select></div>
+      <div><label for="start">Desde (mm:ss)</label><input id="start" value="0:00" inputmode="decimal"></div>
+      <div><label for="end">Hasta (mm:ss)</label><input id="end" value="" inputmode="decimal"></div>
+    </div>
+    <div class="row"><button id="setStart" type="button">Desde = posición actual</button><button id="setEnd" type="button">Hasta = posición actual</button></div>
+
+    <div id="videoOpts">
+      <label class="chk"><input type="checkbox" id="precise"> Corte exacto (recomprime: más lento, pero cada parte dura justo lo indicado)</label>
+    </div>
+    <div id="audioOpts" class="hidden">
+      <div class="grid" style="margin-top:12px">
+        <div><label for="title">Texto en pantalla</label><input id="title" placeholder="Nombre de la canción"></div>
+        <div><label for="cover">Imagen de fondo (opcional)</label><input type="file" id="cover" accept="image/*" style="display:block"></div>
+      </div>
+      <label class="chk"><input type="checkbox" id="fade" checked> Suavizar inicio y final de cada parte</label>
+    </div>
+
+    <div class="timeline" id="timeline"></div>
+    <p class="muted" id="plan" style="margin-top:8px"></p>
+    <div class="row"><button class="primary" id="go" type="button">Cortar</button><button id="reset" type="button">Otro archivo</button></div>
+    <div id="prog" class="hidden"><div class="bar"><i id="barFill"></i></div><p class="muted" id="status" style="margin-top:6px"></p></div>
+  </section>
+
+  <section class="card hidden" id="results">
+    <h2>Vista previa de tus estados</h2>
+    <p class="muted">Mira cada parte. Para publicarla toca <b>Compartir</b> y elige <b>WhatsApp → Mi estado</b>. Si tu teléfono lo permite, «Compartir todas» las envía juntas en orden.</p>
+    <div class="row"><button class="primary" id="shareAll" type="button">Compartir todas</button></div>
+    <div class="parts" id="parts"></div>
+  </section>
+
+  <section class="card">
+    <h2>Cómo funciona</h2>
+    <ol class="steps">
+      <li>Elige el archivo y, si quieres, el tramo que te interesa.</li>
+      <li>La app lo divide en partes del largo que elijas (con un pequeño margen de seguridad).</li>
+      <li>Las canciones se convierten en video con tu imagen o un fondo con el título, porque los estados aceptan video.</li>
+      <li>Revisa cada parte y compártela a «Mi estado». WhatsApp siempre te pide confirmar antes de publicar.</li>
+    </ol>
+  </section>
+</main>
+
+<script src="capacitor.js"></script>
+<script type="module">
+import { FFmpeg } from './ffmpeg/index.js';
+{
+const $ = id => document.getElementById(id);
+const fmt = s => { s = Math.max(0, s); const m = Math.floor(s / 60), r = Math.floor(s % 60); return m + ':' + String(r).padStart(2, '0'); };
+const parseT = v => { v = String(v).trim().replace(',', '.'); if (!v) return NaN; if (v.includes(':')) { const [m, s] = v.split(':'); return (+m) * 60 + (+s); } return +v; };
+const SAFETY = 2; // segundos de margen para modo rápido
+
+const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const WA = NATIVE ? window.capacitorExports.registerPlugin('WhatsAppStatus') : null;
+let waApp = '';
+let ff = null, file = null, kind = 'video', duration = 0, media = null, outputs = [];
+let expectedTotal = 1, doneBefore = 0;
+
+async function getFF() {
+  if (ff) return ff;
+  setStatus('Cargando el motor de video (solo la primera vez, ~30 MB)…', 0.02);
+  ff = new FFmpeg();
+  ff.on('log', ({ message }) => {
+    const m = /time=(\d+):(\d+):([\d.]+)/.exec(message);
+    if (m) { const t = (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]); setBar((doneBefore + t) / expectedTotal); }
+    lastLog.push(message); if (lastLog.length > 40) lastLog.shift();
+  });
+  const base = new URL('./core/', location.href).href;
+  await ff.load({ coreURL: base + 'ffmpeg-core.js', wasmURL: base + 'ffmpeg-core.wasm' });
+  return ff;
+}
+const lastLog = [];
+
+function setBar(r) { $('barFill').style.width = Math.min(100, Math.max(0, r * 100)).toFixed(1) + '%'; }
+function setStatus(t, r) { $('prog').classList.remove('hidden'); $('status').textContent = t; if (r != null) setBar(r); }
+
+// ---------- elegir archivo ----------
+const drop = $('drop');
+drop.onclick = () => $('file').click();
+drop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } };
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) load(e.dataTransfer.files[0]); };
+$('file').onchange = e => { if (e.target.files[0]) load(e.target.files[0]); };
+$('reset').onclick = () => location.reload();
+
+async function load(f) {
+  file = f;
+  kind = (f.type.startsWith('audio') || /\.(mp3|m4a|aac|wav|ogg|opus|flac)$/i.test(f.name)) ? 'audio' : 'video';
+  $('pick').classList.add('hidden'); $('setup').classList.remove('hidden'); $('results').classList.add('hidden');
+  $('fname').textContent = f.name;
+  $('videoOpts').classList.toggle('hidden', kind !== 'video');
+  $('audioOpts').classList.toggle('hidden', kind !== 'audio');
+  $('title').value = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
+  const url = URL.createObjectURL(f);
+  media = document.createElement(kind === 'audio' ? 'audio' : 'video');
+  media.controls = true; media.playsInline = true; media.src = url; media.preload = 'metadata';
+  $('preview').replaceChildren(media);
+  duration = await new Promise(res => { media.onloadedmetadata = () => res(isFinite(media.duration) ? media.duration : 0); media.onerror = () => res(0); });
+  if (!duration) duration = await probeDuration();
+  $('end').value = fmt(duration);
+  $('fmeta').textContent = `Duración: ${fmt(duration)} · ${(f.size / 1048576).toFixed(1)} MB` + (kind === 'audio' ? ' · se convertirá en video para el estado' : '');
+  updatePlan();
+}
+
+async function probeDuration() {
+  const f = await getFF();
+  lastLog.length = 0;
+  await f.createDir('/in').catch(() => {});
+  await f.mount('WORKERFS', { files: [file] }, '/in');
+  await f.exec(['-hide_banner', '-i', '/in/' + file.name]).catch(() => {});
+  await f.unmount('/in');
+  const m = lastLog.join('\n').match(/Duration: (\d+):(\d+):([\d.]+)/);
+  $('prog').classList.add('hidden');
+  return m ? (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]) : 0;
+}
+
+// ---------- plan de cortes ----------
+function range() {
+  let s = parseT($('start').value), e = parseT($('end').value);
+  if (!isFinite(s) || s < 0) s = 0; if (!isFinite(e) || e > duration) e = duration;
+  return [s, Math.max(s, e)];
+}
+function segLen() { const L = +$('limit').value; return (kind === 'video' && !$('precise').checked) ? L - SAFETY : L; }
+function planParts() {
+  const [s, e] = range(), L = segLen(), parts = [];
+  for (let t = s; t < e - 0.5; t += L) parts.push([t, Math.min(L, e - t)]);
+  // evita una última parte diminuta: si dura < 3 s, se une a la anterior solo si cabe
+  return parts;
+}
+function updatePlan() {
+  const [s, e] = range(), parts = planParts(), tot = e - s || 1;
+  $('timeline').innerHTML = parts.map(([a, d], i) => `<div class="seg" style="left:${((a - s) / tot * 100)}%;width:${(d / tot * 100)}%">${parts.length <= 12 ? i + 1 : ''}</div>`).join('');
+  $('plan').textContent = parts.length ? `${parts.length} ${parts.length === 1 ? 'estado' : 'estados'} de hasta ${$('limit').value} s · tramo ${fmt(s)}–${fmt(e)} (${fmt(e - s)})` : 'El tramo elegido está vacío.';
+  $('go').disabled = !parts.length;
+}
+['limit', 'start', 'end', 'precise'].forEach(id => $(id).addEventListener('input', updatePlan));
+$('setStart').onclick = () => { $('start').value = fmt(media.currentTime); updatePlan(); };
+$('setEnd').onclick = () => { $('end').value = fmt(media.currentTime); updatePlan(); };
+
+// ---------- fondo para canciones ----------
+async function makeBackground() {
+  const W = 720, H = 1280, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const coverFile = $('cover').files[0];
+  if (coverFile) {
+    const img = await createImageBitmap(coverFile);
+    const sc = Math.max(W / img.width, H / img.height);
+    g.filter = 'blur(40px) brightness(.55)';
+    g.drawImage(img, (W - img.width * sc) / 2, (H - img.height * sc) / 2, img.width * sc, img.height * sc);
+    g.filter = 'none';
+    const s2 = Math.min(600 / img.width, 600 / img.height);
+    const w = img.width * s2, h = img.height * s2;
+    g.save(); g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 40;
+    g.drawImage(img, (W - w) / 2, 280 + (600 - h) / 2, w, h); g.restore();
+  } else {
+    const gr = g.createLinearGradient(0, 0, W, H);
+    gr.addColorStop(0, '#075e54'); gr.addColorStop(.55, '#128c7e'); gr.addColorStop(1, '#0b141a');
+    g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    g.globalAlpha = .18; g.fillStyle = '#25d366';
+    for (let i = 0; i < 48; i++) { const h = 40 + Math.abs(Math.sin(i * 1.7) * Math.cos(i * .6)) * 380; g.fillRect(24 + i * 14.4, 640 - h / 2, 8, h); }
+    g.globalAlpha = 1;
+    g.fillStyle = '#e9edef'; g.font = '700 220px Rubik, sans-serif'; g.textAlign = 'center'; g.fillText('♪', W / 2, 700);
+  }
+  const t = $('title').value.trim();
+  if (t) {
+    g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.font = '700 52px Rubik, sans-serif';
+    const words = t.split(/\s+/), lines = []; let line = '';
+    for (const w of words) { const test = line ? line + ' ' + w : w; if (g.measureText(test).width > W - 100 && line) { lines.push(line); line = w; } else line = test; }
+    lines.push(line);
+    lines.slice(0, 3).forEach((l, i) => g.fillText(l, W / 2, 1010 + i * 62));
+  }
+  const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+// ---------- cortar ----------
+$('go').onclick = async () => {
+  $('go').disabled = true; $('reset').disabled = true;
+  outputs.forEach(o => URL.revokeObjectURL(o.url)); outputs = [];
+  try {
+    const f = await getFF();
+    await f.createDir('/in').catch(() => {});
+    await f.mount('WORKERFS', { files: [file] }, '/in');
+    const input = '/in/' + file.name;
+    const [s, e] = range(), parts = planParts();
+    expectedTotal = e - s; doneBefore = 0;
+    const base = file.name.replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N} _-]+/gu, '').trim().slice(0, 40) || 'estado';
+
+    if (kind === 'video' && !$('precise').checked) {
+      // modo rápido: copia sin recomprimir, corta en el fotograma clave más cercano
+      setStatus('Cortando sin recomprimir…', 0.05);
+      await f.exec(['-ss', String(s), '-i', input, '-t', String(e - s), '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy',
+        '-f', 'segment', '-segment_time', String(segLen()), '-reset_timestamps', '1', '-avoid_negative_ts', 'make_zero', 'p%03d.mp4']);
+      const list = (await f.listDir('/')).filter(x => /^p\d{3}\.mp4$/.test(x.name)).map(x => x.name).sort();
+      for (const n of list) await collect(n, base);
+    } else {
+      let bg = null;
+      if (kind === 'audio') { setStatus('Preparando la imagen…', 0.02); bg = await makeBackground(); await f.writeFile('bg.png', bg); }
+      for (let i = 0; i < parts.length; i++) {
+        const [a, d] = parts[i]; doneBefore = a - s;
+        setStatus(`Procesando parte ${i + 1} de ${parts.length}…`);
+        const out = `p${String(i).padStart(3, '0')}.mp4`;
+        let args;
+        if (kind === 'audio') {
+          const fade = $('fade').checked ? ['-af', `afade=t=in:d=0.4,afade=t=out:st=${Math.max(0, d - 1.2).toFixed(2)}:d=1.2`] : [];
+          args = ['-loop', '1', '-framerate', '2', '-i', 'bg.png', '-ss', String(a), '-t', String(d), '-i', input,
+            '-map', '0:v', '-map', '1:a:0', '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'stillimage', '-r', '10', '-pix_fmt', 'yuv420p',
+            ...fade, '-c:a', 'aac', '-b:a', '160k', '-t', String(d), '-shortest', '-movflags', '+faststart', out];
+        } else {
+          args = ['-ss', String(a), '-i', input, '-t', String(d), '-map', '0:v:0', '-map', '0:a:0?',
+            '-vf', "scale='if(gt(iw,ih),min(1280,iw),-2)':'if(gt(iw,ih),-2,min(1280,ih))'",
+            '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '24', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', out];
+        }
+        await f.exec(args);
+        await collect(out, base);
+      }
+    }
+    await f.unmount('/in');
+    setStatus(`Listo: ${outputs.length} ${outputs.length === 1 ? 'parte' : 'partes'}.`, 1);
+    render();
+  } catch (err) {
+    console.error(err);
+    setStatus('No se pudo procesar el archivo. Si es muy grande, prueba con un tramo más corto o un video de menor tamaño. ' + (lastLog.slice(-1)[0] || ''), 0);
+  }
+  $('go').disabled = false; $('reset').disabled = false;
+};
+
+async function collect(name, base) {
+  const data = await ff.readFile(name);
+  await ff.deleteFile(name);
+  const i = outputs.length + 1;
+  const fileOut = new File([data.buffer], `${base} - parte ${i}.mp4`, { type: 'video/mp4' });
+  const o = { file: fileOut, url: URL.createObjectURL(fileOut), dur: 0, path: null };
+  if (NATIVE) o.path = await saveNative(fileOut, `parte-${i}.mp4`);
+  outputs.push(o);
+}
+
+async function saveNative(blob, name) {
+  const CH = 3 * 1024 * 1024; let path = null;
+  for (let off = 0; off < blob.size || off === 0; off += CH) {
+    const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(blob.slice(off, off + CH)); });
+    path = (await WA.writeChunk({ name, data: b64, append: off > 0 })).path;
+    if (blob.size === 0) break;
+  }
+  return path;
+}
+
+function render() {
+  const limit = +$('limit').value;
+  $('results').classList.remove('hidden');
+  $('parts').innerHTML = outputs.map((o, i) => `
+    <div class="part">
+      <video src="${o.url}#t=0.1" controls playsinline preload="metadata" data-i="${i}"></video>
+      <div class="info"><b>Parte ${i + 1}</b><span class="tag" id="d${i}">…</span></div>
+      <div class="acts">${NATIVE
+        ? `<button class="primary" data-status="${i}" type="button">Subir a mi estado</button><button data-save="${i}" type="button">Guardar</button>`
+        : `<button class="primary" data-share="${i}" type="button">Compartir</button><a href="${o.url}" download="${o.file.name.replace(/"/g, '')}">Guardar</a>`}</div>
+    </div>`).join('');
+  $('parts').querySelectorAll('video').forEach(v => v.addEventListener('loadedmetadata', () => {
+    const i = +v.dataset.i, d = v.duration, t = $('d' + i);
+    t.textContent = fmt(d) + (d > limit + 0.3 ? ' · excede el límite' : '');
+    t.classList.toggle('warn', d > limit + 0.3);
+  }));
+  $('parts').querySelectorAll('[data-share]').forEach(b => b.onclick = () => share([outputs[+b.dataset.share].file]));
+  $('parts').querySelectorAll('[data-status]').forEach(b => b.onclick = async () => {
+    const o = outputs[+b.dataset.status];
+    try { await WA.shareToStatus({ path: o.path, app: waApp }); b.textContent = 'Abierto en WhatsApp ✓'; }
+    catch (e) { setStatus(e.message || 'No se pudo abrir WhatsApp'); }
+  });
+  $('parts').querySelectorAll('[data-save]').forEach(b => b.onclick = async () => {
+    const o = outputs[+b.dataset.save];
+    try { await WA.saveToGallery({ path: o.path, name: o.file.name }); b.textContent = 'Guardado ✓'; b.disabled = true; }
+    catch (e) { setStatus(e.message || 'No se pudo guardar'); }
+  });
+  $('shareAll').classList.toggle('hidden', outputs.length < 2);
+  $('results').scrollIntoView({ behavior: 'smooth' });
+}
+
+async function share(files) {
+  if (navigator.canShare && navigator.canShare({ files })) {
+    try { await navigator.share({ files, title: 'Estado' }); }
+    catch (e) { if (e.name !== 'AbortError') setStatus('No se pudo abrir el menú de compartir: ' + e.message); }
+  } else {
+    setStatus('Este navegador no permite compartir archivos. Usa «Guardar» y súbelo desde WhatsApp → Estados. En Android usa Chrome; en iPhone, Safari.');
+  }
+}
+$('shareAll').onclick = async () => {
+  if (NATIVE) { try { await WA.shareFiles({ paths: outputs.map(o => o.path), app: waApp }); } catch (e) { setStatus(e.message); } }
+  else share(outputs.map(o => o.file));
+};
+
+if (NATIVE) {
+  document.querySelector('#results .muted').innerHTML = 'Mira cada parte y toca <b>Subir a mi estado</b>: se abre WhatsApp listo para publicar. «Compartir todas» envía todas juntas (elige <b>Mi estado</b> arriba de la lista).';
+  $('drop').querySelector('.muted').textContent = 'También puedes compartir un video desde tu galería hacia esta app';
+  WA.info().then(r => {
+    if (r.whatsapp && r.business) {
+      const d = document.createElement('div');
+      d.innerHTML = '<label for="waApp">Publicar con</label><select id="waApp"><option value="">WhatsApp</option><option value="business">WhatsApp Business</option></select>';
+      $('setup').querySelector('.grid').appendChild(d);
+      $('waApp').onchange = e => { waApp = e.target.value; };
+    } else if (!r.whatsapp && r.business) waApp = 'business';
+    else if (!r.whatsapp && !r.business) setStatus('No encontré WhatsApp instalado. Podrás cortar y guardar en la galería igualmente.');
+  }).catch(() => {});
+  let lastShared = '';
+  const openShared = async r => {
+    if (r && r.path && r.path + r.name === lastShared) return;
+    if (r && r.path) lastShared = r.path + r.name;
+    if (!r || !r.path) { if (r && r.error) setStatus('No se pudo abrir el archivo compartido: ' + r.error); return; }
+    const blob = await (await fetch(window.Capacitor.convertFileSrc(r.path))).blob();
+    load(new File([blob], r.name || 'compartido', { type: r.mime || blob.type }));
+  };
+  WA.addListener('sharedFile', r => { WA.getSharedFile(); openShared(r); });
+  WA.getSharedFile().then(openShared).catch(() => {});
+  WA.clearOutputs().catch(() => {});
+} else if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
