@@ -7,8 +7,6 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.os.Handler;
 import android.os.Looper;
 import android.database.Cursor;
@@ -24,13 +22,14 @@ import androidx.media3.common.Effect;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MimeTypes;
 import androidx.media3.common.audio.AudioProcessor;
-import androidx.media3.effect.BitmapOverlay;
+import androidx.media3.effect.FrameDropEffect;
 import androidx.media3.effect.GaussianBlurWithFrameOverlaid;
 import androidx.media3.effect.OverlayEffect;
 import androidx.media3.effect.Presentation;
-import androidx.media3.effect.StaticOverlaySettings;
 import androidx.media3.effect.TextureOverlay;
 import androidx.media3.transformer.Composition;
+import androidx.media3.transformer.DefaultEncoderFactory;
+import androidx.media3.transformer.VideoEncoderSettings;
 import androidx.media3.transformer.EditedMediaItem;
 import androidx.media3.transformer.EditedMediaItemSequence;
 import androidx.media3.transformer.Effects;
@@ -203,76 +202,105 @@ public class WhatsAppStatusPlugin extends Plugin {
         return Uri.parse(s);
     }
 
-    private void startTranscode(PluginCall call) {
+    private void startTranscode(PluginCall call) throws Exception {
         String input = call.getString("input");
-        long startMs = call.getLong("startMs", 0L);
-        long durMs = call.getLong("durMs", 0L);
         int w = call.getInt("width", 0), h = call.getInt("height", 0);
-        boolean vertical = Boolean.TRUE.equals(call.getBoolean("vertical", false));
+        int outW = call.getInt("outW", 0), outH = call.getInt("outH", 0);
+        String frame = call.getString("frame", "none");
         boolean fade = Boolean.TRUE.equals(call.getBoolean("fade", false));
         boolean hasAudio = !Boolean.FALSE.equals(call.getBoolean("hasAudio", true));
-        String label = call.getString("label");
+        int bitrate = call.getInt("bitrate", 0);
         JSObject music = call.getObject("music", null);
         int index = call.getInt("index", 1);
-        long durUs = durMs * 1000;
         File out = new File(jobDir(call.getString("dir")), safeName(call.getString("name", "parte.mp4")));
         out.delete();
 
-        MediaItem item = new MediaItem.Builder()
-            .setUri(toUri(input))
-            .setClippingConfiguration(new MediaItem.ClippingConfiguration.Builder()
-                .setStartPositionMs(startMs).setEndPositionMs(startMs + durMs).build())
-            .build();
-
-        // efectos de video
-        List<Effect> vfx = new ArrayList<>();
-        if (vertical) {
-            if (w > 0 && h > 0) {
-                float aspect = (float) w / h, target = 9f / 16f;
-                if (Math.abs(aspect - target) > 0.02f) {
-                    float sx = aspect > target ? 1f : aspect / target;
-                    float sy = aspect > target ? target / aspect : 1f;
-                    float sigma = Math.max(12f, Math.min(w, h) / 24f);
-                    vfx.add(new GaussianBlurWithFrameOverlaid(sigma, sx, sy));
-                }
+        // tramos de la parte (varios si se quitaron silencios)
+        JSArray segsArr = call.getArray("segs");
+        List<long[]> segs = new ArrayList<>();
+        if (segsArr != null && segsArr.length() > 0) {
+            for (int k = 0; k < segsArr.length(); k++) {
+                org.json.JSONArray x = segsArr.getJSONArray(k);
+                segs.add(new long[] { x.getLong(0), x.getLong(1) });
             }
-            vfx.add(Presentation.createForWidthAndHeight(720, 1280, Presentation.LAYOUT_SCALE_TO_FIT));
-        } else if (Math.min(w, h) > 720) {
-            vfx.add(Presentation.createForShortSide(720));
+        } else {
+            long a = call.getLong("startMs", 0L);
+            segs.add(new long[] { a, a + call.getLong("durMs", 0L) });
         }
-        if (label != null && !label.isEmpty()) {
-            byte[] png = Base64.decode(label, Base64.DEFAULT);
-            Bitmap bmp = BitmapFactory.decodeByteArray(png, 0, png.length);
-            StaticOverlaySettings os = new StaticOverlaySettings.Builder()
-                .setBackgroundFrameAnchor(0.92f, 0.93f)
-                .setOverlayFrameAnchor(1f, 1f)
-                .build();
-            List<TextureOverlay> ov = new ArrayList<>();
-            ov.add(BitmapOverlay.createStaticBitmapOverlay(bmp, os));
-            vfx.add(new OverlayEffect(ov));
+        long durMs = 0;
+        for (long[] sg : segs) durMs += sg[1] - sg[0];
+        long durUs = durMs * 1000;
+
+        // capas gráficas con tiempos
+        JSArray layersArr = call.getArray("layers");
+        int nl = layersArr == null ? 0 : layersArr.length();
+        long[] ls = new long[nl], le = new long[nl];
+        byte[][] lpng = new byte[nl][];
+        for (int k = 0; k < nl; k++) {
+            org.json.JSONObject o = layersArr.getJSONObject(k);
+            ls[k] = o.getLong("s") * 1000; le[k] = o.getLong("e") * 1000;
+            lpng[k] = Base64.decode(o.getString("png"), Base64.DEFAULT);
+        }
+        // trayectoria del encuadre inteligente
+        JSArray rfArr = call.getArray("reframe");
+        int nr = rfArr == null ? 0 : rfArr.length();
+        long[] rt = new long[nr]; float[] rc = new float[nr];
+        for (int k = 0; k < nr; k++) {
+            org.json.JSONArray x = rfArr.getJSONArray(k);
+            rt[k] = x.getLong(0) * 1000; rc[k] = (float) x.getDouble(1);
         }
 
-        // audio
         boolean useMusic = music != null && music.getString("uri") != null;
         boolean mix = useMusic && music.optBoolean("mix", false) && hasAudio;
         boolean removeOriginal = (useMusic && !mix) || !hasAudio;
-        List<AudioProcessor> apx = new ArrayList<>();
-        if (!removeOriginal && (mix || fade)) apx.add(new FadeGain(mix ? 0.3f : 1f, fade, durUs));
 
-        EditedMediaItem mainItem = new EditedMediaItem.Builder(item)
-            .setRemoveAudio(removeOriginal)
-            .setEffects(new Effects(apx, vfx))
-            .build();
+        List<EditedMediaItem> items = new ArrayList<>();
+        long offUs = 0;
+        for (long[] sg : segs) {
+            MediaItem item = new MediaItem.Builder()
+                .setUri(toUri(input))
+                .setClippingConfiguration(new MediaItem.ClippingConfiguration.Builder()
+                    .setStartPositionMs(sg[0]).setEndPositionMs(sg[1]).build())
+                .build();
+            List<Effect> vfx = new ArrayList<>();
+            vfx.add(FrameDropEffect.createDefaultFrameDropEffect(30f));
+            if ("reframe".equals(frame) && nr > 0) {
+                vfx.add(new ReframeMatrix(rt, rc, offUs));
+                vfx.add(Presentation.createForWidthAndHeight(outW, outH, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP));
+            } else if ("blur".equals(frame)) {
+                if (w > 0 && h > 0) {
+                    float aspect = (float) w / h, target = (float) outW / outH;
+                    if (Math.abs(aspect - target) > 0.02f) {
+                        float sx = aspect > target ? 1f : aspect / target;
+                        float sy = aspect > target ? target / aspect : 1f;
+                        vfx.add(new GaussianBlurWithFrameOverlaid(Math.max(12f, Math.min(w, h) / 24f), sx, sy));
+                    }
+                }
+                vfx.add(Presentation.createForWidthAndHeight(outW, outH, Presentation.LAYOUT_SCALE_TO_FIT));
+            } else if (outW > 0 && outH > 0) {
+                vfx.add(Presentation.createForWidthAndHeight(outW, outH, Presentation.LAYOUT_SCALE_TO_FIT));
+            }
+            if (nl > 0) {
+                List<TextureOverlay> ov = new ArrayList<>();
+                ov.add(new TimedOverlay(ls, le, lpng, offUs, outW, outH));
+                vfx.add(new OverlayEffect(ov));
+            }
+            List<AudioProcessor> apx = new ArrayList<>();
+            if (!removeOriginal && (mix || fade)) apx.add(new FadeGain(mix ? 0.3f : 1f, fade && !useMusic, durUs, offUs));
+            items.add(new EditedMediaItem.Builder(item)
+                .setRemoveAudio(removeOriginal)
+                .setEffects(new Effects(apx, vfx))
+                .build());
+            offUs += (sg[1] - sg[0]) * 1000;
+        }
         List<EditedMediaItemSequence> seqs = new ArrayList<>();
-        seqs.add(removeOriginal
-            ? EditedMediaItemSequence.withVideoFrom(Collections.singletonList(mainItem))
-            : EditedMediaItemSequence.withAudioAndVideoFrom(Collections.singletonList(mainItem)));
+        seqs.add(removeOriginal ? EditedMediaItemSequence.withVideoFrom(items) : EditedMediaItemSequence.withAudioAndVideoFrom(items));
         if (useMusic) {
             // la canción continúa desde startMs; si se acaba antes que la parte, vuelve a empezar
             long ms = music.optLong("startMs", 0L);
             long total = music.optLong("durationMs", 0L);
             List<EditedMediaItem> pieces = new ArrayList<>();
-            long left = durMs, pos = ms;
+            long left = durMs, pos = ms, pieceOff = 0;
             while (left > 50 && pieces.size() < 20) {
                 long end = (total > 2000) ? Math.min(total, pos + left) : pos + left;
                 long len = end - pos;
@@ -283,12 +311,13 @@ public class WhatsAppStatusPlugin extends Plugin {
                         .setStartPositionMs(pos).setEndPositionMs(end).build())
                     .build();
                 List<AudioProcessor> mpx = new ArrayList<>();
-                if (fade && len >= durMs - 50) mpx.add(new FadeGain(1f, true, durUs));
+                if (fade) mpx.add(new FadeGain(1f, true, durUs, pieceOff * 1000));
                 pieces.add(new EditedMediaItem.Builder(mi)
                     .setRemoveVideo(true)
                     .setEffects(new Effects(mpx, Collections.emptyList()))
                     .build());
                 left -= len;
+                pieceOff += len;
                 pos = 0;
             }
             seqs.add(EditedMediaItemSequence.withAudioFrom(pieces));
@@ -297,7 +326,13 @@ public class WhatsAppStatusPlugin extends Plugin {
 
         final Transformer[] holder = new Transformer[1];
         final boolean[] done = { false };
-        Transformer t = new Transformer.Builder(getContext())
+        Transformer.Builder tb = new Transformer.Builder(getContext());
+        if (bitrate > 0) {
+            tb.setEncoderFactory(new DefaultEncoderFactory.Builder(getContext())
+                .setRequestedVideoEncoderSettings(new VideoEncoderSettings.Builder().setBitrate(bitrate).build())
+                .build());
+        }
+        Transformer t = tb
             .setVideoMimeType(MimeTypes.VIDEO_H264)
             .setAudioMimeType(MimeTypes.AUDIO_AAC)
             .addListener(new Transformer.Listener() {

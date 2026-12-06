@@ -9,12 +9,19 @@ final class FadeGain extends BaseAudioProcessor {
     private final float gain;
     private final boolean fade;
     private final long durationUs;
+    private final long offsetUs;
     private long frames;
 
     FadeGain(float gain, boolean fade, long durationUs) {
+        this(gain, fade, durationUs, 0);
+    }
+
+    /** offsetUs: dónde empieza este tramo dentro de la parte (para fundidos que abarcan varios tramos). */
+    FadeGain(float gain, boolean fade, long durationUs, long offsetUs) {
         this.gain = gain;
         this.fade = fade;
         this.durationUs = durationUs;
+        this.offsetUs = offsetUs;
     }
 
     @Override
@@ -28,7 +35,7 @@ final class FadeGain extends BaseAudioProcessor {
     private float gainAt(long frame) {
         float g = gain;
         if (!fade) return g;
-        double t = frame / (double) inputAudioFormat.sampleRate;
+        double t = frame / (double) inputAudioFormat.sampleRate + offsetUs / 1e6;
         double total = durationUs / 1e6;
         if (t < 0.4) g *= (float) (t / 0.4);
         double toEnd = total - t;
