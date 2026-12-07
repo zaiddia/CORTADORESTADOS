@@ -36,14 +36,16 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleFullRelease assemblePlayRelease --no-daemon --stacktrace
-          cp app/build/outputs/apk/full/release/app-full-release.apk ../CortadorEstados.apk
-          cp app/build/outputs/apk/play/release/app-play-release.apk ../CortadorEstados-PlayStore.apk
+          cp app/build/outputs/apk/full/release/app-full-arm64-v8a-release.apk ../CortadorEstados.apk
+          cp app/build/outputs/apk/full/release/app-full-armeabi-v7a-release.apk ../CortadorEstados-telefonos-antiguos.apk
+          cp app/build/outputs/apk/play/release/app-play-arm64-v8a-release.apk ../CortadorEstados-PlayStore.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: CortadorEstados-apk
           path: |
             CortadorEstados.apk
+            CortadorEstados-telefonos-antiguos.apk
             CortadorEstados-PlayStore.apk
 
       - name: Publicar en Releases (enlace fácil para el teléfono)
@@ -52,6 +54,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="v5.1.${{ github.run_number }}"
-          gh release create "$TAG" CortadorEstados.apk CortadorEstados-PlayStore.apk \
+          gh release create "$TAG" CortadorEstados.apk CortadorEstados-telefonos-antiguos.apk CortadorEstados-PlayStore.apk \
             --title "Cortador Estados $TAG" \
-            --notes "CortadorEstados.apk: versión completa (con descargador de enlaces). CortadorEstados-PlayStore.apk: versión para la Play Store (sin descargador)." --latest
+            --notes "CortadorEstados.apk: versión completa con descargador (teléfonos de 64 bits, casi todos). CortadorEstados-telefonos-antiguos.apk: igual, para teléfonos de 32 bits. CortadorEstados-PlayStore.apk: versión para la Play Store (sin descargador)." --latest

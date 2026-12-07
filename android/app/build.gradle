@@ -15,10 +15,6 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         versionCode = Integer.parseInt(System.getenv("GITHUB_RUN_NUMBER") ?: "1")
         versionName "5.1"
-        ndk {
-            // solo procesadores de teléfonos reales (reduce mucho el tamaño)
-            abiFilters 'arm64-v8a', 'armeabi-v7a'
-        }
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -41,6 +37,15 @@ android {
     productFlavors {
         full { dimension "dist" }
         play { dimension "dist" }
+    }
+    // un APK por tipo de procesador: mucho más liviano de descargar
+    splits {
+        abi {
+            enable true
+            reset()
+            include 'arm64-v8a', 'armeabi-v7a'
+            universalApk false
+        }
     }
     packaging {
         // el descargador necesita sus librerías nativas extraídas
