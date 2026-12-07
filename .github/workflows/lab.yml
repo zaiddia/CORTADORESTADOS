@@ -1,21 +1,18 @@
-name: Laboratorio APIs
+name: Laboratorio modelos
 on:
   push:
     branches: [lab]
+permissions:
+  contents: write
 jobs:
-  apis:
+  modelos:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/setup-java@v5
-        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/checkout@v5
       - run: |
-          M=https://dl.google.com/dl/android/maven2
-          for g in com/google/mlkit/genai-prompt com/google/mlkit/translate com/google/android/gms/play-services-mlkit-subject-segmentation; do
-            echo "== $g versions"; curl -s $M/$g/maven-metadata.xml | grep -oE "<(latest|release|version)>[^<]+" | tail -4; done
-          get() { curl -sL -o $2.aar $M/$1; mkdir -p $2 && cd $2 && unzip -q -o ../$2.aar && cd ..; }
-          get com/google/mlkit/genai-prompt/1.0.0-beta5/genai-prompt-1.0.0-beta5.aar prompt
-          get com/google/android/gms/play-services-mlkit-subject-segmentation/16.0.0-beta1/play-services-mlkit-subject-segmentation-16.0.0-beta1.aar seg
-          curl -s $M/com/google/mlkit/genai-prompt/1.0.0-beta5/genai-prompt-1.0.0-beta5.pom | grep -A2 "<artifactId>" | grep -E "artifactId|version" | head -30
-          for d in prompt seg; do echo "== $d classes"; unzip -l $d/classes.jar | grep -oE "[a-zA-Z0-9/\$]+\.class" | grep -vE '\$[0-9]|/zz|/internal/' | head -80; done
-          cd prompt && for c in $(unzip -l classes.jar | grep -oE "com/google/mlkit/genai/prompt/(java/GenerativeModelFutures|GenerateContentResponse|Candidate|GenerateContentRequest\\\$Builder|GenerateContentRequest|TextPart|Generation|DownloadCallback|java/DownloadCallback|FeatureStatus)\.class"); do echo "-- $c"; javap -cp classes.jar ${c%.class} 2>&1 | head -40; done; cd ..
-          cd seg && for c in $(unzip -l classes.jar | grep -oE "com/google/mlkit/vision/segmentation/subject/[A-Za-z]+(\\\$Builder)?\.class"); do echo "-- $c"; javap -cp classes.jar ${c%.class} 2>&1 | head -25; done
+          mkdir -p modelos
+          curl -sfL -o modelos/selfie_segmenter.tflite https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite
+          curl -sfL -o modelos/selfie_segmenter_landscape.tflite https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter_landscape/float16/latest/selfie_segmenter_landscape.tflite
+          ls -la modelos
+          git config user.name zaiddia; git config user.email zaiddia@users.noreply.github.com
+          git add modelos && git commit -m "Modelos de segmentación" && git push
