@@ -2,7 +2,7 @@ name: Compilar APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   workflow_dispatch:
 
 permissions:
@@ -44,6 +44,7 @@ jobs:
           path: CortadorEstados.apk
 
       - name: Publicar en Releases (enlace fácil para el teléfono)
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

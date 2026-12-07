@@ -708,6 +708,198 @@ public class WhatsAppStatusPlugin extends Plugin {
         }
     }
 
+    // ---------- voz en off (texto a voz del teléfono, sin internet) ----------
+
+    private android.speech.tts.TextToSpeech tts;
+    private volatile int ttsState = 0; // 0 iniciando, 1 listo, -1 error
+
+    private void ensureTts() {
+        if (tts != null) return;
+        tts = new android.speech.tts.TextToSpeech(getContext(), status -> ttsState = status == android.speech.tts.TextToSpeech.SUCCESS ? 1 : -1);
+    }
+
+    private boolean waitTts() {
+        ensureTts();
+        for (int i = 0; i < 100 && ttsState == 0; i++) { try { Thread.sleep(100); } catch (InterruptedException ignored) {} }
+        return ttsState == 1;
+    }
+
+    @PluginMethod
+    public void ttsVoices(PluginCall call) {
+        String lang = call.getString("lang", "es");
+        new Thread(() -> {
+            if (!waitTts()) { call.reject("El teléfono no tiene un motor de voz disponible"); return; }
+            JSArray arr = new JSArray();
+            try {
+                for (android.speech.tts.Voice v : tts.getVoices()) {
+                    if (!v.getLocale().getLanguage().equals(lang)) continue;
+                    if (v.getFeatures() != null && v.getFeatures().contains(android.speech.tts.TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) continue;
+                    JSObject o = new JSObject();
+                    o.put("name", v.getName());
+                    o.put("locale", v.getLocale().toLanguageTag());
+                    o.put("quality", v.getQuality());
+                    o.put("network", v.isNetworkConnectionRequired());
+                    arr.put(o);
+                }
+            } catch (Exception ignored) {}
+            JSObject r = new JSObject();
+            r.put("voices", arr);
+            call.resolve(r);
+        }).start();
+    }
+
+    @PluginMethod
+    public void ttsSpeak(PluginCall call) {
+        String text = call.getString("text", "");
+        String voice = call.getString("voice", null);
+        float rate = call.getFloat("rate", 1f), pitch = call.getFloat("pitch", 1f);
+        new Thread(() -> {
+            if (!waitTts()) { call.reject("El teléfono no tiene un motor de voz disponible"); return; }
+            try {
+                if (voice != null) for (android.speech.tts.Voice v : tts.getVoices()) if (v.getName().equals(voice)) { tts.setVoice(v); break; }
+                if (voice == null) tts.setLanguage(new java.util.Locale("es"));
+                tts.setSpeechRate(rate);
+                tts.setPitch(pitch);
+                File dir = new File(getContext().getCacheDir(), "voz");
+                dir.mkdirs();
+                String id = "v" + System.currentTimeMillis();
+                File out = new File(dir, id + ".wav");
+                final Object lock = new Object();
+                final boolean[] done = { false, false };
+                tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                    @Override public void onStart(String u) {}
+                    @Override public void onDone(String u) { if (id.equals(u)) synchronized (lock) { done[0] = true; done[1] = true; lock.notifyAll(); } }
+                    @Override public void onError(String u) { if (id.equals(u)) synchronized (lock) { done[0] = true; lock.notifyAll(); } }
+                });
+                int res = tts.synthesizeToFile(text, new android.os.Bundle(), out, id);
+                if (res != android.speech.tts.TextToSpeech.SUCCESS) { call.reject("No se pudo generar la voz"); return; }
+                synchronized (lock) { long t0 = System.currentTimeMillis(); while (!done[0] && System.currentTimeMillis() - t0 < 60000) lock.wait(1000); }
+                if (!done[1] || !out.exists()) { call.reject("No se pudo generar la voz"); return; }
+                JSObject r = new JSObject();
+                r.put("path", out.getAbsolutePath());
+                call.resolve(r);
+            } catch (Exception e) {
+                call.reject("Voz: " + e.getMessage());
+            }
+        }).start();
+    }
+
+    // ---------- traducción de subtítulos (ML Kit, en el teléfono) ----------
+
+    @PluginMethod
+    public void translate(PluginCall call) {
+        JSArray texts = call.getArray("texts");
+        String from = com.google.mlkit.nl.translate.TranslateLanguage.fromLanguageTag(call.getString("from", "es"));
+        String to = com.google.mlkit.nl.translate.TranslateLanguage.fromLanguageTag(call.getString("to", "en"));
+        if (from == null || to == null) { call.reject("Idioma no disponible para traducir"); return; }
+        new Thread(() -> {
+            com.google.mlkit.nl.translate.Translator tr = com.google.mlkit.nl.translate.Translation.getClient(
+                new com.google.mlkit.nl.translate.TranslatorOptions.Builder().setSourceLanguage(from).setTargetLanguage(to).build());
+            try {
+                com.google.android.gms.tasks.Tasks.await(tr.downloadModelIfNeeded(new com.google.mlkit.common.model.DownloadConditions.Builder().build()));
+                JSArray out = new JSArray();
+                for (int k = 0; k < texts.length(); k++) out.put(com.google.android.gms.tasks.Tasks.await(tr.translate(texts.getString(k))));
+                JSObject r = new JSObject();
+                r.put("texts", out);
+                call.resolve(r);
+            } catch (Exception e) {
+                call.reject("Traducción: " + e.getMessage());
+            } finally {
+                tr.close();
+            }
+        }).start();
+    }
+
+    // ---------- quitar fondo de fotos (ML Kit Subject Segmentation) ----------
+
+    @PluginMethod
+    public void removeBackground(PluginCall call) {
+        File f = fileFromPath(call.getString("path"));
+        if (f == null) { call.reject("Archivo no encontrado"); return; }
+        new Thread(() -> {
+            try {
+                android.graphics.BitmapFactory.Options opt = new android.graphics.BitmapFactory.Options();
+                opt.inJustDecodeBounds = true;
+                android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), opt);
+                int sample = 1;
+                while (Math.max(opt.outWidth, opt.outHeight) / (sample * 2) >= 1400) sample *= 2;
+                opt = new android.graphics.BitmapFactory.Options();
+                opt.inSampleSize = sample;
+                android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), opt);
+                if (bmp == null) { call.reject("No se pudo leer la foto"); return; }
+                com.google.mlkit.vision.segmentation.subject.SubjectSegmenter seg = com.google.mlkit.vision.segmentation.subject.SubjectSegmentation.getClient(
+                    new com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions.Builder().enableForegroundBitmap().build());
+                com.google.mlkit.vision.segmentation.subject.SubjectSegmentationResult res =
+                    com.google.android.gms.tasks.Tasks.await(seg.process(com.google.mlkit.vision.common.InputImage.fromBitmap(bmp, 0)));
+                android.graphics.Bitmap fg = res.getForegroundBitmap();
+                seg.close();
+                if (fg == null) { call.reject("No encontré un objeto principal en la foto"); return; }
+                File out = new File(outDir(), "recorte-" + System.currentTimeMillis() + ".png");
+                try (OutputStream os = new FileOutputStream(out)) { fg.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, os); }
+                JSObject r = new JSObject();
+                r.put("path", out.getAbsolutePath());
+                call.resolve(r);
+            } catch (Exception e) {
+                call.reject("Quitar fondo: " + e.getMessage());
+            }
+        }).start();
+    }
+
+    // ---------- textos con la IA del teléfono (Gemini Nano, solo en equipos compatibles) ----------
+
+    private com.google.mlkit.genai.prompt.java.GenerativeModelFutures ai;
+
+    private com.google.mlkit.genai.prompt.java.GenerativeModelFutures ai() {
+        if (ai == null) ai = com.google.mlkit.genai.prompt.java.GenerativeModelFutures.from(com.google.mlkit.genai.prompt.Generation.INSTANCE.getClient());
+        return ai;
+    }
+
+    @PluginMethod
+    public void aiStatus(PluginCall call) {
+        new Thread(() -> {
+            JSObject r = new JSObject();
+            try {
+                int st = ai().checkStatus().get();
+                r.put("status", st == com.google.mlkit.genai.common.FeatureStatus.AVAILABLE ? "available"
+                    : st == com.google.mlkit.genai.common.FeatureStatus.DOWNLOADABLE ? "downloadable"
+                    : st == com.google.mlkit.genai.common.FeatureStatus.DOWNLOADING ? "downloading" : "unavailable");
+            } catch (Throwable e) {
+                r.put("status", "unavailable");
+            }
+            call.resolve(r);
+        }).start();
+    }
+
+    @PluginMethod
+    public void aiGenerate(PluginCall call) {
+        String prompt = call.getString("prompt", "");
+        new Thread(() -> {
+            try {
+                int st = ai().checkStatus().get();
+                if (st == com.google.mlkit.genai.common.FeatureStatus.DOWNLOADABLE) {
+                    ai().download(new com.google.mlkit.genai.common.DownloadCallback() {
+                        @Override public void onDownloadStarted(long bytesToDownload) {}
+                        @Override public void onDownloadProgress(long totalBytesDownloaded) {}
+                        @Override public void onDownloadCompleted() {}
+                        @Override public void onDownloadFailed(com.google.mlkit.genai.common.GenAiException e) {}
+                    }).get();
+                } else if (st != com.google.mlkit.genai.common.FeatureStatus.AVAILABLE && st != com.google.mlkit.genai.common.FeatureStatus.DOWNLOADING) {
+                    call.reject("unavailable");
+                    return;
+                }
+                com.google.mlkit.genai.prompt.GenerateContentResponse resp = ai().generateContent(
+                    new com.google.mlkit.genai.prompt.GenerateContentRequest.Builder(new com.google.mlkit.genai.prompt.TextPart(prompt)).build()).get();
+                StringBuilder sb = new StringBuilder();
+                for (com.google.mlkit.genai.prompt.Candidate c : resp.getCandidates()) { if (c.getText() != null) { sb.append(c.getText()); break; } }
+                JSObject r = new JSObject();
+                r.put("text", sb.toString());
+                call.resolve(r);
+            } catch (Throwable e) {
+                call.reject("IA: " + e.getMessage());
+            }
+        }).start();
+    }
+
     /** Copia un estado a la caché de la app para verlo o editarlo. */
     @PluginMethod
     public void cacheMedia(PluginCall call) {
