@@ -1,9 +1,10 @@
+import { tr } from './i18n.js';
 // Subtítulos automáticos (Whisper en el teléfono) y capas gráficas: logo, «1/3», subtítulos y mensaje final.
 
 const TJS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.web.min.js';
 export const ASR_MODELS = {
-  base: { id: 'onnx-community/whisper-base_timestamped', label: 'Estándar (~80 MB)' },
-  small: { id: 'onnx-community/whisper-small_timestamped', label: 'Máxima precisión (~250 MB)' }
+  base: { id: 'onnx-community/whisper-base_timestamped', label: 'Estándar (descarga ~80 MB)' },
+  small: { id: 'onnx-community/whisper-small_timestamped', label: 'Máxima (descarga ~250 MB)' }
 };
 let asrCache = {};
 
@@ -160,13 +161,13 @@ function drawStickers(g, W, H, st, o, u) {
   const k = st.pulse ? 1.07 : 1, accent = o.accent || '#25d366', sk = o.stickers || {};
   if (sk.badge) {
     g.save(); g.translate(W - 120 * u, 250 * u); g.rotate(-0.12); g.scale(k, k);
-    g.font = `900 ${34 * u}px Rubik, sans-serif`; const tw = g.measureText(sk.badge).width;
+    g.font = `900 ${34 * u}px Rubik, sans-serif`; const tw = g.measureText(tr(sk.badge)).width;
     g.fillStyle = sk.badge === 'AGOTADO' ? '#e53935' : '#ffb02e'; rr(g, -tw / 2 - 22 * u, -32 * u, tw + 44 * u, 64 * u, 12 * u); g.fill();
-    g.fillStyle = sk.badge === 'AGOTADO' ? '#fff' : '#2a1a00'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(sk.badge, 0, 2 * u); g.restore();
+    g.fillStyle = sk.badge === 'AGOTADO' ? '#fff' : '#2a1a00'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(tr(sk.badge), 0, 2 * u); g.restore();
   }
   if (sk.countdown) {
     g.save(); g.translate(W / 2, 170 * u); g.scale(k, k);
-    g.font = `700 ${34 * u}px Rubik, sans-serif`; const t = '⏰ ' + sk.countdown, tw = g.measureText(t).width;
+    g.font = `700 ${34 * u}px Rubik, sans-serif`; const t = '⏰ ' + tr(sk.countdown), tw = g.measureText(t).width;
     g.fillStyle = 'rgba(229,57,53,.92)'; rr(g, -tw / 2 - 26 * u, -34 * u, tw + 52 * u, 68 * u, 34 * u); g.fill();
     g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 0, 2 * u); g.restore();
   }
@@ -180,13 +181,14 @@ function drawStickers(g, W, H, st, o, u) {
     const c = qrCanvas(sk.qr), size = 150 * u, x = W - size - 34 * u, y = H - 490 * u;
     g.fillStyle = '#fff'; rr(g, x - 10 * u, y - 44 * u, size + 20 * u, size + 54 * u, 16 * u); g.fill();
     g.drawImage(c, x, y, size, size);
-    g.fillStyle = '#111'; g.font = `700 ${22 * u}px Rubik, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(sk.qrLabel || 'Escríbeme', x + size / 2, y - 22 * u);
+    g.fillStyle = '#111'; g.font = `700 ${22 * u}px Rubik, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(sk.qrLabel || tr('Escríbeme'), x + size / 2, y - 22 * u);
   }
 }
 
 /** Textos de plantilla con tiempo: title | number | tag | big */
 function drawTexts(g, W, H, t, o, u) {
-  for (const x of (o.texts || [])) {
+  for (const x0 of (o.texts || [])) {
+    const x = { ...x0, text: tr(x0.text) };
     if (t < x.s - 1e-3 || t >= x.e - 1e-3) continue;
     const accent = x.color || o.accent || '#25d366';
     g.save(); g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -195,9 +197,10 @@ function drawTexts(g, W, H, t, o, u) {
       g.fillStyle = accent; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
       g.fillStyle = '#04210f'; g.font = `900 ${104 * u}px Rubik, sans-serif`; g.fillText(x.text, cx, cy + 6 * u);
     } else if (x.style === 'tag') {
-      g.font = `900 ${44 * u}px Rubik, sans-serif`; const tw = g.measureText(x.text).width;
+      let fz = 44 * u; g.font = `900 ${fz}px Rubik, sans-serif`; let tw = g.measureText(x.text).width;
+      if (tw > W * 0.86) { fz *= W * 0.86 / tw; g.font = `900 ${fz}px Rubik, sans-serif`; tw = g.measureText(x.text).width; }
       const cx = (x.x ?? 0.5) * W, cy = (x.y ?? 0.08) * H;
-      g.fillStyle = 'rgba(0,0,0,.6)'; rr(g, cx - tw / 2 - 28 * u, cy - 40 * u, tw + 56 * u, 80 * u, 40 * u); g.fill();
+      g.fillStyle = 'rgba(0,0,0,.6)'; rr(g, cx - tw / 2 - 28 * u, cy - fz * 0.91, tw + 56 * u, fz * 1.82, fz * 0.91); g.fill();
       g.fillStyle = '#fff'; g.fillText(x.text, cx, cy + 3 * u);
     } else {
       const fs = (x.style === 'big' ? 88 : 60) * u; g.font = `900 ${fs}px Rubik, sans-serif`;
@@ -238,6 +241,7 @@ function drawState(g, W, H, st, o) {
   drawStickers(g, W, H, st, o, u);
   drawTexts(g, W, H, st.t, o, u);
   if (st.cue) drawCaption(g, W, H, st, o, u);
+  if (o.watermark) { g.save(); g.font = `500 ${20 * u}px Rubik, sans-serif`; g.textAlign = 'right'; g.textBaseline = 'bottom'; g.fillStyle = 'rgba(255,255,255,.75)'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 6 * u; g.fillText(o.watermark === true ? tr('Hecho con Cortador Estados') : o.watermark, W - 18 * u, H - 14 * u); g.restore(); }
   if (st.cta && o.cta) {
     const fs = 40 * u; g.font = `700 ${fs}px Rubik, sans-serif`;
     const lines = o.cta.split('\n').slice(0, 2);
@@ -259,7 +263,7 @@ export async function renderLayers(opts) {
   const logo = await getLogo(opts.logo);
   const sk = opts.stickers || {}, hasSk = !!(sk.price || sk.countdown || sk.badge || sk.qr);
   const pulse = !!(sk.price || sk.countdown || sk.badge);
-  if (!logo && !opts.label && !(opts.cues && opts.cues.length) && !opts.cta && !hasSk && !(opts.texts && opts.texts.length) && !opts.confetti) return [];
+  if (!logo && !opts.label && !(opts.cues && opts.cues.length) && !opts.cta && !hasSk && !(opts.texts && opts.texts.length) && !opts.confetti && !opts.watermark) return [];
   try { await document.fonts.load(`900 54px Rubik`); await document.fonts.load(`700 40px Rubik`); } catch {}
   const ctaStart = opts.cta ? Math.max(0, dur - (opts.ctaSecs || 3)) : Infinity;
   const b = new Set([0, dur]);
@@ -287,7 +291,7 @@ export async function renderLayers(opts) {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
   const o = { logo, logoPos: opts.logoPos || 'tl', label: opts.label, cta: opts.cta, accent: opts.accent, captionY: opts.captionY,
-    capStyle: opts.capStyle, capPos: opts.capPos, transMode: opts.transMode, translations: opts.translations, stickers: sk, texts: opts.texts };
+    capStyle: opts.capStyle, capPos: opts.capPos, transMode: opts.transMode, translations: opts.translations, stickers: sk, texts: opts.texts, watermark: opts.watermark };
   const out = [];
   for (const sp of spans) {
     drawState(g, W, H, sp.st, o);

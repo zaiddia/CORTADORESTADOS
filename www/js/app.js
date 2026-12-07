@@ -6,6 +6,8 @@ import { beatTrack, cutGrid } from './beats.js';
 import { MODES, buildVisual, buildAudio } from './creator.js';
 import { masksFor } from './segment.js';
 import { KINDS, suggest, aiPrompt } from './textgen.js';
+import { tr, setLang, LANG, initI18n } from './i18n.js';
+initI18n();
 
 // ---------------- utilidades ----------------
 const $ = id => document.getElementById(id);
@@ -37,7 +39,7 @@ const S = {
   job: null, busy: false, analyzing: null
 };
 const SAFETY = 2;
-const BITRATE = { wa: 2500, hd: 5000 };
+const BITRATE = { data: 1100, wa: 2500, hd: 5000 };
 const profile = () => store.get('perfil', {});
 
 // ---------------- motor ffmpeg ----------------
@@ -286,6 +288,7 @@ let planCache = null;
 function planParts() {
   if (!S.src) return [];
   const s = S.start, e = S.end, L = segLen();
+  if (S.plan === 'quotes') return S.quoteParts && S.quoteKey === quoteKey() ? S.quoteParts : [];
   if (S.plan === 'best') {
     if (S.src.kind === 'video' && !S.vf) { ensureVF(); return []; }
     if (!S.analyzed) return [];
@@ -328,16 +331,18 @@ function updatePlan() {
   $('partsStrip').innerHTML = parts.map((p, i) => `<span style="flex:${p.dur}">${parts.length <= 14 ? (i + 1) + (parts.length <= 6 ? ' · ' + Math.round(p.dur) + ' s' : '') : ''}</span>`).join('');
   const tot = S.end - S.start, used = parts.reduce((a, p) => a + p.dur, 0);
   let txt;
-  if (!parts.length) txt = S.plan === 'best' ? (vfPending || !S.analyzed ? 'Buscando los mejores momentos…' : 'El tramo es muy corto.') : 'El tramo elegido está vacío.';
+  if (!parts.length && S.plan === 'quotes') txt = tr('Toca «Cortar»: la app escuchará el tramo y elegirá las frases más potentes.');
+  else if (!parts.length) txt = S.plan === 'best' ? (vfPending || !S.analyzed ? 'Buscando los mejores momentos…' : 'El tramo es muy corto.') : 'El tramo elegido está vacío.';
   else {
     txt = `${parts.length} ${parts.length === 1 ? 'estado' : 'estados'} de hasta ${S.limit} s`;
     if (S.plan === 'best') txt += ` · los mejores momentos de ${fmt(S.start)}–${fmt(S.end)}`;
+    else if (S.plan === 'quotes') txt += ' · frases clave con subtítulos';
     else txt += ` · tramo ${fmt(S.start)}–${fmt(S.end)} (${fmt(tot)})`;
     if (S.plan === 'all' && $('condense').checked && S.env && tot - used > 1) txt += ` · se quitan ${Math.round(tot - used)} s de silencios`;
     if ($('smart').checked && S.plan === 'all') txt += S.env ? ' · cortes en pausas' : !S.analyzed ? ' · analizando pausas…' : '';
   }
   $('plan').textContent = txt;
-  $('go').disabled = !parts.length || S.busy;
+  $('go').disabled = (!parts.length && S.plan !== 'quotes') || S.busy;
 }
 
 // ---------------- controles ----------------
@@ -353,11 +358,14 @@ segCtl('planCtl', 'plan', () => { updateUI(); updatePlan(); });
 segCtl('qualCtl', 'quality', updateUI);
 $('bestN').onchange = updatePlan;
 function needsVideoEncode() {
-  return $('frame').value !== 'none' || $('bgMode').value !== 'none' || $('useStickers').checked || $('label').checked || $('captions').checked || $('useLogo').checked || $('useCta').checked || ($('condense').checked && S.plan === 'all');
+  return $('frame').value !== 'none' || $('bgMode').value !== 'none' || $('useStickers').checked || $('enhanceImg').checked || $('stabilize').checked || !!$('hook').value || $('cont').checked || $('label').checked || $('captions').checked || $('useLogo').checked || $('useCta').checked || ($('condense').checked && S.plan === 'all');
 }
 function updateUI() {
   $('limitNote').hidden = S.limit !== 90;
   $('bestBox').hidden = S.plan !== 'best';
+  $('quotesBox').hidden = S.plan !== 'quotes';
+  if (S.plan === 'quotes' && !$('captions').checked) { $('captions').checked = true; }
+  $('hookText').hidden = $('hook').value !== 'custom';
   $('capBox').hidden = !$('captions').checked;
   $('musicBox').hidden = !$('useMusic').checked;
   $('ctaBox').hidden = !$('useCta').checked;
@@ -379,9 +387,9 @@ function updateUI() {
     : (NATIVE ? 'Exacto: usa el procesador de video del teléfono. Cada parte dura justo lo indicado.' : 'Exacto: recomprime; tarda más, pero cada parte dura justo lo indicado.')
     + (enc ? ' (Necesario para las opciones de imagen y texto elegidas.)' : '');
 }
-['frame', 'label', 'captions', 'useLogo', 'useCta', 'condense', 'useMusic', 'smart', 'useVoice', 'useStickers', 'bgMode'].forEach(id => $(id).addEventListener('change', () => { updateUI(); updatePlan(); }));
-['label', 'fade', 'smart', 'viz', 'enhance', 'captions', 'useLogo', 'condense', 'useStickers', 'stQr'].forEach(id => { const v = store.get('opt_' + id, null); if (v != null) $(id).checked = v; $(id).addEventListener('change', () => store.set('opt_' + id, $(id).checked)); });
-['frame', 'asrModel', 'asrLang', 'ctaWhere', 'capStyle', 'capPos', 'transMode', 'transTo', 'bgMode', 'voiceRate', 'voiceWhere', 'stPrice', 'stCount', 'stBadge'].forEach(id => { const v = store.get('sel_' + id, null); if (v != null) $(id).value = v; $(id).addEventListener('change', () => store.set('sel_' + id, $(id).value)); });
+['frame', 'label', 'captions', 'useLogo', 'useCta', 'condense', 'useMusic', 'smart', 'useVoice', 'useStickers', 'bgMode', 'enhanceImg', 'stabilize', 'hook', 'cont'].forEach(id => $(id).addEventListener('change', () => { updateUI(); updatePlan(); }));
+['label', 'fade', 'smart', 'viz', 'enhance', 'captions', 'useLogo', 'condense', 'useStickers', 'stQr', 'enhanceImg', 'stabilize', 'cont', 'styleAuto'].forEach(id => { const v = store.get('opt_' + id, null); if (v != null) $(id).checked = v; $(id).addEventListener('change', () => store.set('opt_' + id, $(id).checked)); });
+['frame', 'asrModel', 'asrLang', 'ctaWhere', 'capStyle', 'capPos', 'transMode', 'transTo', 'bgMode', 'voiceRate', 'voiceWhere', 'stPrice', 'stCount', 'stBadge', 'hook', 'hookText', 'quotesN'].forEach(id => { const v = store.get('sel_' + id, null); if (v != null) $(id).value = v; $(id).addEventListener('change', () => store.set('sel_' + id, $(id).value)); });
 $('useLogo').addEventListener('change', () => { if ($('useLogo').checked && !profile().logo) { $('useLogo').checked = false; openProfile(); toast('Sube tu logo y vuelve a activar la opción.'); } });
 $('useCta').addEventListener('change', () => { if ($('useCta').checked && !profile().phone && !profile().cta) { openProfile(); toast('Escribe tu WhatsApp y mensaje en «Mi negocio».'); } });
 
@@ -464,8 +472,8 @@ async function makeBackground(viz) {
 // ---------------- dimensiones, subtítulos, capas y encuadre ----------------
 function outDims() {
   const fr = $('frame').value, w = S.src.w, h = S.src.h;
-  if (S.src.kind === 'audio' || fr !== 'none' || !w || !h) return [720, 1280];
-  const short = Math.min(w, h), k = short > 720 ? 720 / short : 1;
+  if (S.src.kind === 'audio' || fr !== 'none' || !w || !h) return S.quality === 'data' ? [540, 960] : [720, 1280];
+  const cap = S.quality === 'data' ? 540 : 720, short = Math.min(w, h), k = short > cap ? cap / short : 1;
   return [even(w * k), even(h * k)];
 }
 function mergeRanges(parts) {
@@ -498,6 +506,12 @@ function stickersOpt() {
   const qr = $('stQr').checked ? waLink() : '';
   return { price: $('stPrice').value.trim(), countdown: $('stCount').value.trim(), badge: $('stBadge').value, qr, qrLabel: 'Escríbeme' };
 }
+function hookTexts(part, i, n) {
+  const out = [], h = $('hook').value === 'custom' ? $('hookText').value.trim() : $('hook').value;
+  if (h && i === 1) out.push({ s: 0, e: Math.min(2.2, part.dur), text: tr(h), style: 'tag', y: 0.15 });
+  if ($('cont').checked && i < n) out.push({ s: Math.max(0, part.dur - 2.2), e: part.dur, text: tr('Continúa en el siguiente estado ➡️'), style: 'tag', y: 0.9 });
+  return out;
+}
 function ctaText() { const p = profile(); return [p.cta || 'Escríbeme para hacer tu pedido', p.phone || ''].filter(Boolean).join('\n'); }
 async function layersFor(part, i, n, words, W, H) {
   const p = profile();
@@ -511,7 +525,8 @@ async function layersFor(part, i, n, words, W, H) {
     captionY: S.src.kind === 'audio' ? 0.78 : 0.72,
     capStyle: $('capStyle').value, capPos: $('capPos').value,
     transMode: $('transMode').value, translations: S.translations || {},
-    stickers: stickersOpt()
+    stickers: stickersOpt(),
+    texts: hookTexts(part, i, n), watermark: !isPro()
   });
 }
 /** Trayectoria del encuadre en tiempo de la parte: [[t, x0..1 del centro]] */
@@ -578,11 +593,13 @@ async function ffVideoPart(inp, part, cum, layers, rf, W, H, out, onP) {
     const cw = even(sh * 9 / 16), maxX = sw - cw, xOf = c => Math.round(Math.min(maxX, Math.max(0, c * sw - cw / 2)));
     const cmd = rf.map(([t, c]) => `${t.toFixed(2)} crop@rf x ${xOf(c)};`).join('\n');
     await ff.writeFile('rf.cmd', new TextEncoder().encode(cmd + '\n'));
-    fs.push(`${v}sendcmd=f=rf.cmd,crop@rf=w=${cw}:h=ih:x=${xOf(rf[0][1])}:y=0,scale=${W}:${H},setsar=1[v0]`);
+    fs.push(`${v}sendcmd=f=rf.cmd,crop@rf=w=${cw}:h=ih:x=${xOf(rf[0][1])}:y=0,scale=${W}:${H},setsar=1[vpre]`);
   } else if (fr !== 'none') {
     fs.push(`${v}split[b][f]`, `[b]scale=180:320:force_original_aspect_ratio=increase,crop=180:320,boxblur=10:2,scale=${W}:${H},setsar=1[bg]`,
-      `[f]scale=${W}:${H}:force_original_aspect_ratio=decrease,setsar=1[fg]`, '[bg][fg]overlay=(W-w)/2:(H-h)/2[v0]');
-  } else fs.push(`${v}scale=${W}:${H},setsar=1[v0]`);
+      `[f]scale=${W}:${H}:force_original_aspect_ratio=decrease,setsar=1[fg]`, '[bg][fg]overlay=(W-w)/2:(H-h)/2[vpre]');
+  } else fs.push(`${v}scale=${W}:${H},setsar=1[vpre]`);
+  const img = [$('stabilize').checked ? 'deshake' : '', $('enhanceImg').checked ? 'hqdn3d=1.5:1.5:6:6,eq=brightness=0.03:contrast=1.08:saturation=1.12,unsharp=5:5:0.5' : ''].filter(Boolean).join(',');
+  fs.push(`[vpre]${img || 'null'}[v0]`);
   fs.push(lIdx != null ? `[v0][${lIdx}:v]overlay=0:0:eof_action=repeat:format=auto,format=yuv420p[vout]` : '[v0]format=yuv420p[vout]');
   const ag = audioGraph(d, a, mIdx, $('enhance').checked); if (ag) fs.push(ag[0]);
   args.push('-filter_complex', fs.join(';'), '-map', '[vout]', ...(ag ? ['-map', ag[1]] : []), ...venc(), ...AENC, '-t', String(d), '-movflags', '+faststart', out);
@@ -650,7 +667,7 @@ async function deleteJobFiles(j) {
 function renderHistory() {
   const h = store.get('historial', []);
   $('histCard').hidden = !h.length;
-  $('hist').innerHTML = h.map(j => `<li><div class="t"><b>${esc(j.base)}</b><span class="muted">${j.parts.length} ${j.parts.length === 1 ? 'parte' : 'partes'} · ${j.limit} s · ${new Date(j.date).toLocaleString('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span></div>
+  $('hist').innerHTML = h.map(j => `<li><div class="t"><b>${esc(j.base)}</b><span class="muted">${j.parts.length} ${j.parts.length === 1 ? 'parte' : 'partes'} · ${j.limit} s · ${new Date(j.date).toLocaleString(LANG, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span></div>
     <button class="small" data-open="${esc(j.id)}" type="button">Ver</button><button class="small" data-del="${esc(j.id)}" type="button">Borrar</button></li>`).join('');
 }
 async function openJob(id) {
@@ -671,14 +688,18 @@ $('hist').onclick = async e => {
 };
 
 // ---------------- procesar ----------------
-$('go').onclick = async () => {
-  if (S.busy) return;
+$('go').onclick = () => runCut();
+async function runCut() {
+  if (S.busy) return false;
   S.busy = true; $('go').disabled = true; $('reset').disabled = true;
+  let ok = false;
   const t0 = performance.now();
+  bg.start(tr('Cortando tus estados'));
   try {
     if (S.analyzing) { setStatus('Terminando el análisis del audio…', null); await S.analyzing; }
     if (S.plan === 'best' && S.src.kind === 'video' && !S.vf) await videoFeatures();
     if ($('frame').value === 'reframe' && S.src.kind === 'video') await videoFeatures();
+    if (S.plan === 'quotes' && !(S.quoteParts && S.quoteKey === quoteKey())) await findQuotes();
     const parts = planParts(); if (!parts.length) throw new Error('no hay nada que cortar en el tramo elegido');
     if ($('useMusic').checked && !S.music) { $('useMusic').checked = false; updateUI(); }
     const base = S.src.name.replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N} _-]+/gu, '').trim().slice(0, 40) || 'estado';
@@ -776,13 +797,16 @@ $('go').onclick = async () => {
     }
     const secs = Math.round((performance.now() - t0) / 1000);
     setStatus(`Listo: ${job.parts.length} ${job.parts.length === 1 ? 'parte' : 'partes'} en ${secs} s${usedNative ? ' (procesador del teléfono)' : ''}.`, 1);
-    S.job = job; saveHistory(job); renderResults();
+    S.job = job; saveHistory(job); renderResults(); ok = true;
+    if (!BATCH.running) bg.done(tr('¡Tus estados están listos!'), job.base);
   } catch (err) {
     console.error(err);
     setStatus('No se pudo procesar: ' + (err.message || err) + '. Prueba con un tramo más corto o menos opciones.', 0);
   }
+  if (!BATCH.running) bg.stop();
   S.busy = false; $('go').disabled = false; $('reset').disabled = false;
-};
+  return ok;
+}
 
 // ---------------- procesador del teléfono (Android) ----------------
 async function nativePart(job, part, i, n, cum, layers, rf, W, H, onP) {
@@ -790,6 +814,7 @@ async function nativePart(job, part, i, n, cum, layers, rf, W, H, onP) {
   try {
     const sw = S.src.w, sh = S.src.h, portrait = sw && sh && sw / sh <= 9 / 16 + 0.02;
     const fr = $('frame').value;
+    if ($('stabilize').checked) throw new Error('estabilizar se hace con el modo alternativo');
     let reframe = null;
     if (fr === 'reframe' && rf && !portrait) {
       const half = (sh * 9 / 16) / sw; // mitad del ancho de recorte en coordenadas -1..1
@@ -801,7 +826,7 @@ async function nativePart(job, part, i, n, cum, layers, rf, W, H, onP) {
       input: S.src.uri, dir: job.id, name: `parte-${i + 1}.mp4`, index: i + 1,
       segs: part.segs.map(([a, b]) => [Math.round(a * 1000), Math.round(b * 1000)]),
       width: sw, height: sh, outW: W, outH: H, frame: reframe ? 'reframe' : (fr === 'none' ? 'none' : 'blur'), reframe,
-      layers: ls, fade: $('fade').checked, hasAudio: S.hasAudio, bitrate: BITRATE[S.quality] * 1000,
+      layers: ls, fade: $('fade').checked, hasAudio: S.hasAudio, bitrate: BITRATE[S.quality] * 1000, enhanceImage: $('enhanceImg').checked,
       music: $('useMusic').checked && S.music && S.music.uri ? { uri: S.music.uri, startMs: Math.round(musicOffsetAt(cum) * 1000), durationMs: Math.round((S.music.duration || 0) * 1000), mix: $('musicMode').value === 'mix' } : null
     });
     return { name: `${job.base} - parte ${i + 1}.mp4`, path: r.path, url: fileSrc(r.path) + '?v=' + Date.now() };
@@ -817,14 +842,14 @@ $('addProd').onclick = async () => {
   if (NATIVE) { const o = await pickOne('image'); if (o) files = [o.file || await ensureFile(o)]; }
   else files = await webPick('prodFiles');
   if (!files) return;
-  files.forEach(f => prods.push({ photo: f, url: URL.createObjectURL(f), name: '', price: '' }));
+  files.forEach(f => { const free = prods.find(p => !p.photo); if (free) { free.photo = f; free.url = URL.createObjectURL(f); } else prods.push({ photo: f, url: URL.createObjectURL(f), name: '', price: '' }); });
   renderProds();
 };
 function renderProds() {
-  $('prodList').innerHTML = prods.map((p, i) => `<div class="prod"><img src="${p.url}" alt=""><div class="f"><input data-i="${i}" data-k="name" placeholder="Nombre del producto" value="${esc(p.name)}"><input data-i="${i}" data-k="price" placeholder="Precio, ej. $45.000" value="${esc(p.price)}"></div><button type="button" class="small" data-rm="${i}" aria-label="Quitar">✕</button></div>`).join('') || '<p class="muted">Todavía no hay productos.</p>';
+  $('prodList').innerHTML = prods.map((p, i) => `<div class="prod">${p.url ? `<img src="${p.url}" alt="">` : `<button type="button" class="small noimg" data-ph="${i}">+ ${tr('Elegir foto')}</button>`}<div class="f"><input data-i="${i}" data-k="name" placeholder="Nombre del producto" value="${esc(p.name)}"><input data-i="${i}" data-k="price" placeholder="Precio, ej. $45.000" value="${esc(p.price)}"></div><button type="button" class="small" data-rm="${i}" aria-label="Quitar">✕</button></div>`).join('') || '<p class="muted">Todavía no hay productos.</p>';
 }
 $('prodList').oninput = e => { const t = e.target; if (t.dataset.k) prods[+t.dataset.i][t.dataset.k] = t.value; };
-$('prodList').onclick = e => { const b = e.target.closest('[data-rm]'); if (b) { prods.splice(+b.dataset.rm, 1); renderProds(); } };
+$('prodList').onclick = e => { if (e.target.closest('[data-ph]')) { $('addProd').click(); return; } const b = e.target.closest('[data-rm]'); if (b) { prods.splice(+b.dataset.rm, 1); renderProds(); } };
 $('prodMusicOn').onchange = () => { $('prodMusicBox').hidden = !$('prodMusicOn').checked; };
 $('prodPickMusic').onclick = async () => { const m = await pickOne('audio'); if (!m) return; prodMusic = m; prodMusicStart = 0; $('prodMusicName').textContent = m.name; $('prodMusicAt').textContent = ''; };
 $('prodMusicChorus').onclick = async () => {
@@ -838,13 +863,14 @@ $('prodMusicChorus').onclick = async () => {
 };
 renderProds();
 $('prodGo').onclick = async () => {
-  if (!prods.length) { $('prodProg').hidden = false; $('prodStatus').textContent = 'Agrega al menos una foto.'; return; }
+  if (!prods.length || prods.some(p => !p.photo)) { $('prodProg').hidden = false; $('prodStatus').textContent = 'Agrega al menos una foto.'; if (prods.length) toast(tr('Elegir foto') + ': ' + prods.filter(p => !p.photo).map(p => p.name).join(', '), 'prodStatus'); return; }
   if (S.busy) return; S.busy = true; $('prodGo').disabled = true;
   const pst = (t, r) => { $('prodProg').hidden = false; $('prodStatus').textContent = t; if (r != null) $('prodBar').style.width = (r * 100).toFixed(1) + '%'; };
   try {
     const f = await getFF(); const p = profile();
     const secs = +$('prodSecs').value, limit = +$('prodLimit').value, withContact = $('prodContact').checked;
-    const groups = groupSlides(prods.length, secs, limit, withContact);
+    const groups = $('prodEach').checked ? prods.map((_, i) => withContact && secs + 3 <= limit ? [i, 'contact'] : [i]) : groupSlides(prods.length, secs, limit, withContact);
+    bg.start(tr('Creando tus estados de productos'));
     const job = { id: 'j' + Date.now().toString(36), base: (p.name || 'Productos').slice(0, 40), date: Date.now(), limit, parts: [] };
     let musicPath = null;
     if ($('prodMusicOn').checked && prodMusic) {
@@ -868,7 +894,7 @@ $('prodGo').onclick = async () => {
       const args = [], fs = [];
       for (let k = 0; k < g.length; k++) {
         const item = g[k] === 'contact' ? null : { ...prods[g[k]], cutout: $('prodCutout').checked ? prods[g[k]].cutout : null };
-        const png = g[k] === 'contact' ? await contactSlide(p) : await productSlide(item, p);
+        const png = g[k] === 'contact' ? await contactSlide(p, !isPro()) : await productSlide(item, p, !isPro());
         await ff.writeFile(`s${k}.png`, png);
         const d = durs[k] + (k < g.length - 1 ? XF : 0);
         args.push('-loop', '1', '-framerate', '25', '-t', String(d), '-i', `s${k}.png`);
@@ -910,7 +936,10 @@ $('prodGo').onclick = async () => {
     }
     pst(`Listo: ${job.parts.length} ${job.parts.length === 1 ? 'parte' : 'partes'}.`, 1);
     S.job = job; saveHistory(job); renderResults();
+    if ($('prodAgenda').checked && NATIVE) await scheduleJobInAgenda(job, $('prodAgTime').value || '18:00');
+    bg.done(tr('¡Tus estados de productos están listos!'), job.base);
   } catch (e) { console.error(e); pst('No se pudo crear el video: ' + e.message, 0); }
+  bg.stop();
   S.busy = false; $('prodGo').disabled = false;
 };
 
@@ -1183,8 +1212,8 @@ async function voicePass(inName, voice, outName) {
 async function fillVoices() {
   if (!NATIVE) return;
   try {
-    const r = await WA.ttsVoices({ lang: 'es' });
-    const opts = '<option value="">Predeterminada</option>' + (r.voices || []).sort((x, y) => y.quality - x.quality).map(v => `<option value="${esc(v.name)}">${esc(v.locale)} · ${esc(v.name.replace(/^es-|-language$/g, '').slice(0, 26))}${v.network ? ' (internet)' : ''}</option>`).join('');
+    const r = await WA.ttsVoices({ lang: LANG });
+    const opts = '<option value="">Predeterminada</option>' + (r.voices || []).sort((x, y) => y.quality - x.quality).map(v => `<option value="${esc(v.name)}">${esc(v.locale)} · ${esc(v.name.replace(/^[a-z]{2}-|-language$/g, '').slice(0, 26))}${v.network ? ' (internet)' : ''}</option>`).join('');
     document.querySelectorAll('.voiceSel').forEach(sel => { const keep = sel.value; sel.innerHTML = opts; sel.value = keep; });
   } catch {}
 }
@@ -1309,7 +1338,7 @@ $('crMode').onchange = () => { CR.mode = $('crMode').value; crUI(); };
 function crUI() {
   const m = MODES[CR.mode];
   $('crTitle').textContent = m.title; $('crHint').textContent = m.hint;
-  const titled = { top3: 'Título del top (opcional)', offer: 'Nombre del producto', birthday: 'Nombre de la persona', beforeafter: '' }[CR.mode];
+  const titled = { top3: 'Título del top (opcional)', offer: 'Nombre del producto', birthday: 'Nombre de la persona', beforeafter: '', versus: 'Pregunta (opcional)' }[CR.mode];
   $('crTitleBox').hidden = !titled; $('crIdeasRow').hidden = !titled; $('crTextLabel').textContent = titled || '';
   $('crOfferBox').hidden = CR.mode !== 'offer';
   $('crVoiceBox').hidden = !$('crUseVoice').checked;
@@ -1344,7 +1373,7 @@ $('crGo').onclick = async () => {
   if (CR.items.length < m.min) { cst(`Agrega al menos ${m.min} ${m.min === 1 ? 'foto o video' : 'fotos o videos'}.`, 0); return; }
   if (CR.items.length > m.max) { cst(`Esta plantilla admite hasta ${m.max}.`, 0); return; }
   if (S.busy) return; S.busy = true; $('crGo').disabled = true;
-  const t0 = performance.now();
+  const t0 = performance.now(); bg.start(tr('Creando tu video'));
   try {
     const f = await getFF(); const p = profile();
     if (mounted) { try { await f.unmount('/in'); } catch {} mounted = false; }
@@ -1376,7 +1405,7 @@ $('crGo').onclick = async () => {
     cst('Preparando textos y stickers…', 0.1);
     const stickers = CR.mode === 'offer' ? { price: $('crPrice').value.trim(), countdown: $('crCount').value.trim(), badge: $('crBadge').value, qr: waLink(), qrLabel: 'Escríbeme' } : {};
     const layers = await renderLayers({ W: 720, H: 1280, dur: total, texts: vis.texts, stickers, logo: $('crLogo').checked ? p.logo : null, logoPos: p.logoPos || 'tl', accent: p.accent,
-      cta: $('crCta').checked ? ctaText() : null, ctaSecs: 3, confetti: CR.mode === 'birthday' ? [0, total] : null });
+      cta: $('crCta').checked ? ctaText() : null, ctaSecs: 3, confetti: CR.mode === 'birthday' ? [0, total] : null, watermark: !isPro() });
     const lin = await writeLayerInput(layers);
     const fs = [...vis.filters, ...au.filters];
     const args = [...vis.args, ...au.args];
@@ -1391,7 +1420,9 @@ $('crGo').onclick = async () => {
     job.parts.push(await saveBytes(job, 1, await takeFile('cr.mp4')));
     cst(`Listo en ${Math.round((performance.now() - t0) / 1000)} s.`, 1);
     S.job = job; saveHistory(job); renderResults();
+    bg.done(tr('¡Tu video está listo!'), job.base);
   } catch (e) { console.error(e); cst('No se pudo crear el video: ' + e.message, 0); }
+  bg.stop();
   S.busy = false; $('crGo').disabled = false;
 };
 
@@ -1399,7 +1430,7 @@ $('crGo').onclick = async () => {
 const AG_KINDS = { novedad: 'Producto nuevo', oferta: 'Oferta', top3: 'Top 3', recordatorio: 'Últimas unidades', gracias: 'Agradecimiento', saludo: 'Saludo', cumple: 'Cumpleaños', envio: 'Envíos' };
 const agStore = () => store.get('agenda', []);
 const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const dayName = iso => { const [y, m, d] = iso.split('-').map(Number); const dt = new Date(y, m - 1, d), t = isoDay(new Date()), tm = isoDay(new Date(Date.now() + 864e5)); return iso === t ? 'Hoy' : iso === tm ? 'Mañana' : dt.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'short' }); };
+const dayName = iso => { const [y, m, d] = iso.split('-').map(Number); const dt = new Date(y, m - 1, d), t = isoDay(new Date()), tm = isoDay(new Date(Date.now() + 864e5)); return iso === t ? tr('Hoy') : iso === tm ? tr('Mañana') : dt.toLocaleDateString(LANG, { weekday: 'long', day: 'numeric', month: 'short' }); };
 let agHighlight = null;
 function openAgenda(hl) {
   for (const id of ['pick', 'setup', 'products', 'profile', 'results', 'statuses', 'creator']) $(id).hidden = true;
@@ -1418,7 +1449,7 @@ async function agNotify(it) {
     const [y, m, d] = it.date.split('-').map(Number), [hh, mm] = it.time.split(':').map(Number), at = new Date(y, m - 1, d, hh, mm);
     if (at.getTime() < Date.now()) return;
     it.nid = it.nid || Math.floor(Math.random() * 1e9);
-    await LN.schedule({ notifications: [{ id: it.nid, title: 'Hoy toca publicar: ' + (AG_KINDS[it.kind] || ''), body: it.title || 'Abre la app para crear tu estado', schedule: { at, allowWhileIdle: true }, extra: { agenda: it.id } }] });
+    await LN.schedule({ notifications: [{ id: it.nid, title: tr('Hoy toca publicar: #').replace('#', tr(AG_KINDS[it.kind] || '')), body: it.title || tr('Abre la app para crear tu estado'), schedule: { at, allowWhileIdle: true }, extra: { agenda: it.id } }] });
   } catch (e) { console.warn(e); }
 }
 async function agCancelNotify(it) { if (NATIVE && it.nid) { try { await LN.cancel({ notifications: [{ id: it.nid }] }); } catch {} } }
@@ -1444,7 +1475,7 @@ function renderAgenda() {
   const byDay = {}; items.forEach(x => (byDay[x.date] = byDay[x.date] || []).push(x));
   $('agList').innerHTML = Object.keys(byDay).length ? Object.entries(byDay).map(([d, list]) => `<div class="agday"><h3>${esc(dayName(d))}</h3>${list.map(x => `
     <div class="agit${agHighlight === x.id ? ' hl' : ''}"><div class="t"><b>${esc(x.time)} · ${esc(AG_KINDS[x.kind] || x.kind)}</b><span>${esc(x.title || '')}${x.notify ? ' · 🔔' : ''}</span></div>
-    <button type="button" class="small" data-go="${x.id}">Crear</button><button type="button" class="small" data-del="${x.id}" aria-label="Borrar">✕</button></div>`).join('')}</div>`).join('')
+    <button type="button" class="small" data-go="${x.id}">${x.job ? 'Publicar' : 'Crear'}</button><button type="button" class="small" data-del="${x.id}" aria-label="Borrar">✕</button></div>`).join('')}</div>`).join('')
     : '<p class="muted">No hay nada planeado. Usa «Plan sugerido» o agrega una publicación.</p>';
 }
 $('agList').onclick = async e => {
@@ -1453,6 +1484,7 @@ $('agList').onclick = async e => {
   if (d) { const it = items.find(x => x.id === d.dataset.del); if (it) await agCancelNotify(it); store.set('agenda', items.filter(x => x.id !== d.dataset.del)); renderAgenda(); }
   if (g) {
     const it = items.find(x => x.id === g.dataset.go); if (!it) return;
+    if (it.job) { $('agenda').hidden = true; if (await openJob(it.job)) { qi = it.index || 0; openSheet(); } else toast(tr('Los archivos de este corte ya no están disponibles.')); return; }
     $('agenda').hidden = true;
     if (it.kind === 'oferta') openCreator('offer');
     else if (it.kind === 'top3') openCreator('top3');
@@ -1477,6 +1509,213 @@ async function autoSave() {
 fillVoices();
 if (NATIVE) {
   WA.aiStatus().then(r => { $('idAi').hidden = !(r.status === 'available' || r.status === 'downloadable' || r.status === 'downloading'); }).catch(() => {});
-  LN.addListener('localNotificationActionPerformed', a => { const x = a.notification && a.notification.extra; if (x && x.agenda) openAgenda(x.agenda); });
+  LN.addListener('localNotificationActionPerformed', async a => {
+    const x = a.notification && a.notification.extra; if (!x || !x.agenda) return;
+    const it = agStore().find(y => y.id === x.agenda);
+    if (it && it.job && await openJob(it.job)) { qi = it.index || 0; openSheet(); } else openAgenda(x.agenda);
+  });
 }
 updateUI();
+
+// ======================= Versión 5 =======================
+
+// ---------- versión Pro (prueba local; la compra se conecta con la Play Store) ----------
+function isPro() { const p = store.get('pro', null); return !!p && (p.forever || p.until > Date.now()); }
+function proText() {
+  const p = store.get('pro', null);
+  if (p && p.forever) return tr('Tienes la versión Pro.');
+  if (p && p.until > Date.now()) return tr('Prueba Pro activa hasta el') + ' ' + new Date(p.until).toLocaleDateString(LANG, { day: 'numeric', month: 'long' }) + '.';
+  if (p && p.until) return tr('Tu prueba terminó. Usas la versión gratis.');
+  return tr('Usas la versión gratis.');
+}
+function paintPro() { $('proBtn').textContent = isPro() ? '⭐ Pro' : '⭐ ' + tr('Probar Pro'); }
+function openPro() { $('proState').textContent = proText(); const p = store.get('pro', null); $('proTrial').hidden = !!(p && (p.until || p.forever)); $('proModal').hidden = false; }
+$('proBtn').onclick = openPro;
+$('proClose').onclick = () => { $('proModal').hidden = true; if (pendingProEl && !isPro()) { revertPro(pendingProEl); } pendingProEl = null; };
+$('proTrial').onclick = () => { store.set('pro', { until: Date.now() + 7 * 864e5 }); $('proModal').hidden = true; pendingProEl = null; paintPro(); toast(tr('¡Listo! Tienes Pro gratis por 7 días.')); updateUI(); };
+let pendingProEl = null;
+function revertPro(el) { if (el.type === 'checkbox') el.checked = false; else if (el.tagName === 'SELECT') el.value = el.dataset.free || el.options[0].value; else if (el.dataset && el.dataset.v) document.querySelector('#planCtl [data-v=all]').click(); updateUI(); updatePlan(); }
+const PRO_IDS = ['condense', 'captions', 'enhance', 'useLogo', 'useCta', 'useStickers', 'useVoice', 'enhanceImg', 'prodCutout', 'prodNarrate'];
+PRO_IDS.forEach(id => $(id).addEventListener('change', e => { if (e.target.checked && !isPro()) { pendingProEl = e.target; openPro(); } }));
+[['bgMode', 'none'], ['transMode', 'none']].forEach(([id, free]) => { $(id).dataset.free = free; $(id).addEventListener('change', e => { if (e.target.value !== free && !isPro()) { pendingProEl = e.target; openPro(); } }); });
+$('planCtl').addEventListener('click', e => { const b = e.target.closest('[data-v=quotes]'); if (b && !isPro()) { pendingProEl = b; openPro(); } });
+
+// ---------- trabajo en segundo plano ----------
+const bg = {
+  on: false, last: 0,
+  start(title) { if (!NATIVE) return; this.on = true; this.title = title; WA.keepAwake({ on: true, title, text: tr('Puedes salir de la app; te avisaremos al terminar.'), progress: 0 }).catch(() => {}); },
+  progress(r, text) { if (!this.on || Date.now() - this.last < 2000) return; this.last = Date.now(); WA.keepAwake({ on: true, title: this.title, text: text || '', progress: Math.round(r * 100) }).catch(() => {}); },
+  stop() { if (!NATIVE || !this.on) return; this.on = false; WA.keepAwake({ on: false }).catch(() => {}); },
+  done(title, text) { if (NATIVE && document.hidden) WA.notifyDone({ title, text: text || '' }).catch(() => {}); }
+};
+const _setBar = setBar;
+setBar = r => { _setBar(r); bg.progress(r, $('status').textContent); };
+
+// ---------- varios videos a la vez ----------
+const BATCH = { running: false, stop: false };
+$('batchBtn').onclick = async () => {
+  if (!isPro()) { pendingProEl = { type: 'x' }; openPro(); return; }
+  let list = [];
+  if (NATIVE) { try { const r = await WA.pickFiles({ types: ['video/*', 'audio/*'] }); list = (r.files || []).map(f => ({ uri: f.uri, name: f.name, mime: f.mime, size: f.size })); } catch {} }
+  else list = ((await webPick('batchFiles')) || []).map(f => ({ file: f, name: f.name, mime: f.type, size: f.size }));
+  if (!list.length) return;
+  BATCH.running = true; BATCH.stop = false; $('batchBox').hidden = false;
+  bg.start(tr('Cortando varios videos'));
+  let done = 0;
+  for (let k = 0; k < list.length && !BATCH.stop; k++) {
+    $('batchTitle').textContent = `${tr('Video')} ${k + 1} ${tr('de')} ${list.length}: ${list[k].name}`;
+    $('batchBar').style.width = (k / list.length * 100) + '%';
+    await loadSource(list[k]);
+    if (S.analyzing) await S.analyzing;
+    if (await runCut()) done++;
+    $('batchMsg').textContent = `${done} ${tr('listos')}`;
+  }
+  $('batchBar').style.width = '100%';
+  $('batchTitle').textContent = `${tr('Listo')}: ${done} ${tr('de')} ${list.length} ${tr('videos cortados. Los encuentras en el Historial.')}`;
+  BATCH.running = false; bg.done(tr('¡Tus videos están listos!'), `${done} ${tr('videos cortados')}`); bg.stop();
+};
+$('batchStop').onclick = () => { BATCH.stop = true; $('batchMsg').textContent = tr('Se detendrá al terminar el video actual.'); };
+
+// ---------- mi estilo ----------
+const STYLE_IDS = ['smart', 'condense', 'frame', 'enhanceImg', 'stabilize', 'bgMode', 'captions', 'asrModel', 'asrLang', 'capStyle', 'capPos', 'transMode', 'transTo', 'label', 'hook', 'hookText', 'cont',
+  'enhance', 'fade', 'useVoice', 'voiceText', 'voiceSel', 'voiceRate', 'voiceWhere', 'useLogo', 'useCta', 'ctaWhere', 'useStickers', 'stPrice', 'stCount', 'stBadge', 'stQr', 'viz'];
+function snapshot() { const o = { limit: S.limit, mode: S.mode, quality: S.quality }; STYLE_IDS.forEach(id => { const el = $(id); o[id] = el.type === 'checkbox' ? el.checked : el.value; }); return o; }
+function applyStyle(o) {
+  if (!o) return;
+  STYLE_IDS.forEach(id => { if (!(id in o)) return; const el = $(id); if (el.type === 'checkbox') el.checked = o[id]; else el.value = o[id]; });
+  ['limit', 'mode', 'quality'].forEach(k => { if (o[k] != null) { S[k] = o[k]; store.set(k, o[k]); } });
+  document.querySelectorAll('#limitCtl button').forEach(b => b.classList.toggle('on', +b.dataset.v === S.limit));
+  document.querySelectorAll('#modeCtl button').forEach(b => b.classList.toggle('on', b.dataset.v === S.mode));
+  document.querySelectorAll('#qualCtl button').forEach(b => b.classList.toggle('on', b.dataset.v === S.quality));
+  updateUI(); if (S.src) updatePlan();
+}
+function paintStyles() { const st = store.get('estilos', {}); $('styleSel').innerHTML = `<option value="">${tr('— Elegir estilo guardado —')}</option>` + Object.keys(st).map(n => `<option>${esc(n)}</option>`).join(''); $('styleSel').value = store.get('estiloActivo', ''); }
+$('styleSave').onclick = () => {
+  const st = store.get('estilos', {}), def = store.get('estiloActivo', '') || tr('Mi estilo');
+  const name = def;
+  const n = Object.keys(st).length && !st[name] ? `${tr('Mi estilo')} ${Object.keys(st).length + 1}` : name;
+  st[n] = snapshot(); store.set('estilos', st); store.set('estiloActivo', n); paintStyles(); toast(`${tr('Estilo guardado')}: ${n}`);
+};
+$('styleSel').onchange = () => { const st = store.get('estilos', {}), n = $('styleSel').value; store.set('estiloActivo', n); if (n) { applyStyle(st[n]); toast(`${tr('Estilo aplicado')}: ${n}`); } };
+$('styleDel').onclick = () => { const st = store.get('estilos', {}), n = $('styleSel').value; if (!n) return; delete st[n]; store.set('estilos', st); store.set('estiloActivo', ''); paintStyles(); };
+const _loadSource = loadSource;
+loadSource = async o => { await _loadSource(o); if ($('styleAuto').checked) { const st = store.get('estilos', {}), n = store.get('estiloActivo', ''); if (n && st[n]) applyStyle(st[n]); } };
+
+// ---------- asistente de inicio ----------
+const USES = {
+  cut: ['drop', 'batchBtn'], shop: ['openProducts', 'templates', 'openAgenda', 'openProfile'],
+  creator: ['drop', 'montage', 'templates'], family: ['montage', 'templates', 'drop']
+};
+function applyUse(use) {
+  store.set('uso', use);
+  const tools = $('pick').querySelector('.tools'), order = USES[use] || [];
+  const btns = [...tools.children];
+  btns.sort((a, b) => { const ka = a.id || a.dataset.tool, kb = b.id || b.dataset.tool; return (order.indexOf(ka) + 1 || 99) - (order.indexOf(kb) + 1 || 99); }).forEach(b => tools.appendChild(b));
+  if (use === 'shop') { $('drop').querySelector('strong').textContent = tr('Elige un video o una canción'); }
+  if (use === 'creator') { S.plan = 'all'; }
+}
+$('obList').onclick = e => {
+  const b = e.target.closest('[data-use]'); if (!b) return;
+  setLang($('obLang').value); applyUse(b.dataset.use); $('onboard').hidden = true; store.set('onboarded', true);
+  if (b.dataset.use === 'shop' && !profile().name) openProfile();
+};
+$('obLang').onchange = () => setLang($('obLang').value);
+
+// ---------- música libre ----------
+import('./musicgen.js').then(M => {
+  let target = null, style = 'alegre', current = null;
+  $('musStyles').innerHTML = Object.entries(M.STYLES).map(([k, v]) => `<button type="button" data-style="${k}">🎵 ${tr(v.name)}</button>`).join('');
+  document.addEventListener('click', e => { const b = e.target.closest('.musicLib'); if (!b) return; target = b.dataset.for; $('musicModal').hidden = false; $('musMsg').textContent = ''; });
+  const make = async () => {
+    $('musMsg').textContent = tr('Componiendo…'); $('musUse').disabled = true;
+    const secs = target === 'cr' ? Math.max(20, +$('crDur').value + 5) : 75;
+    const r = await M.generateTrack(style, secs, Date.now());
+    current = { file: new File([r.blob], `musica-${style}.wav`, { type: 'audio/wav' }), duration: r.duration, name: `${tr('Música')} ${tr(M.STYLES[style].name).toLowerCase()}` };
+    const a = $('musPrev'); a.hidden = false; a.src = URL.createObjectURL(r.blob); a.play().catch(() => {});
+    $('musMsg').textContent = ''; $('musUse').disabled = false; $('musAgain').hidden = false;
+  };
+  $('musStyles').onclick = e => { const b = e.target.closest('[data-style]'); if (!b) return; style = b.dataset.style; $('musStyles').querySelectorAll('button').forEach(x => x.style.borderColor = x === b ? 'var(--accent)' : ''); make(); };
+  $('musAgain').onclick = make;
+  $('musClose').onclick = () => { $('musicModal').hidden = true; $('musPrev').pause(); };
+  $('musUse').onclick = () => {
+    if (!current) return;
+    if (target === 'cut') { S.music = { file: current.file, name: current.name, mime: 'audio/wav', duration: current.duration }; $('musicName').textContent = current.name; const a = $('musicPrev'); a.hidden = false; a.src = URL.createObjectURL(current.file); $('musicStart').value = '0:00'; }
+    if (target === 'cr') { CR.song = { file: current.file, name: current.name }; $('crSongName').textContent = current.name; $('crChorus').checked = false; }
+    if (target === 'prod') { prodMusic = { file: current.file, name: current.name, mime: 'audio/wav' }; prodMusicStart = 0; $('prodMusicName').textContent = current.name; $('prodMusicOn').checked = true; $('prodMusicBox').hidden = false; }
+    $('musicModal').hidden = true; $('musPrev').pause();
+  };
+});
+
+// ---------- clips de frases clave ----------
+const QUOTE_WORDS = /\b(importante|secreto|nunca|siempre|clave|dios|amor|vida|éxito|exito|dinero|gracias|recuerda|aprende|mira|verdad|fe|familia|sueño|sueños|cambiar|cambia|puedes|nadie|todos|mejor|primero|hoy|ahora|consejo|error|problema|solución|solucion|imagina|escucha|never|always|secret|important|remember|love|life|money|truth|nobody|best|sempre|segredo|importante|lembre|dinheiro|ninguém|verdade)\b/i;
+function quoteKey() { return `${S.start.toFixed(1)}-${S.end.toFixed(1)}-${S.limit}-${$('quotesN').value}`; }
+async function findQuotes() {
+  await getFF(); const inp = await mountInputs();
+  const words = await ensureWords([{ segs: [[S.start, S.end]], dur: S.end - S.start }], inp);
+  setStatus(tr('Buscando las frases más potentes…'), null);
+  // dividir en oraciones
+  const sents = []; let cur = [];
+  words.forEach((w, i) => {
+    cur.push(w); const next = words[i + 1];
+    if (/[.!?…]$/.test(w.w) || !next || next.s - w.e > 0.7) { sents.push(cur); cur = []; }
+  });
+  const loud = (a, b) => { if (!S.env) return 0.5; let s = 0, c = 0; for (let k = Math.floor(a * A.ENV_HZ); k < b * A.ENV_HZ && k < S.env.length; k++) { s += S.env[k]; c++; } return c ? s / c : 0; };
+  const maxL = Math.max(...sents.map(x => loud(x[0].s, x[x.length - 1].e)), 1e-6);
+  const L = S.limit, items = sents.map((x, i) => {
+    const text = x.map(w => w.w).join(' '), n = x.length, a = x[0].s, b = x[x.length - 1].e;
+    let sc = n >= 6 && n <= 40 ? 1 : n < 6 ? n / 6 : 40 / n;
+    if (/[!?¡¿]/.test(text)) sc += 0.35; if (QUOTE_WORDS.test(text)) sc += 0.4;
+    sc += 0.5 * loud(a, b) / maxL; return { i, a, b, sc };
+  });
+  // ventana: la oración y las siguientes mientras quepan en el límite
+  const wins = items.map(it => {
+    let b = it.b, sc = it.sc, j = it.i + 1;
+    while (j < items.length && items[j].b - it.a <= L && b - it.a < Math.min(L, 25)) { b = items[j].b; sc += items[j].sc * 0.5; j++; }
+    return { a: Math.max(S.start, it.a - 0.2), b: Math.min(S.end, b + 0.4), sc: sc / Math.sqrt(j - it.i) };
+  }).filter(w => w.b - w.a >= 4).sort((x, y) => y.sc - x.sc);
+  const chosen = [];
+  for (const w of wins) { if (chosen.length >= +$('quotesN').value) break; if (chosen.every(c => w.b <= c.a || w.a >= c.b)) chosen.push(w); }
+  chosen.sort((x, y) => x.a - y.a);
+  S.quoteParts = chosen.map(w => ({ segs: [[w.a, Math.min(w.b, w.a + L)]], dur: Math.min(w.b - w.a, L) })); S.quoteKey = quoteKey();
+  updatePlan();
+  if (!S.quoteParts.length) throw new Error(tr('no se encontraron frases en el tramo elegido'));
+}
+$('quotesN').addEventListener('change', updatePlan);
+
+// ---------- lista de productos ----------
+$('pasteList').onclick = () => { $('listModal').hidden = false; };
+$('listClose').onclick = () => { $('listModal').hidden = true; };
+$('listAdd').onclick = () => {
+  const lines = $('listText').value.split('\n').map(l => l.trim()).filter(Boolean);
+  for (const l of lines) {
+    const m = /^(.*?)[,;|\t]\s*(.+)$/.exec(l), name = (m ? m[1] : l).trim(), price = m ? m[2].trim() : '';
+    const free = prods.find(p => !p.name && !p.price);
+    if (free) { free.name = name; free.price = price; } else prods.push({ photo: null, url: '', name, price });
+  }
+  $('listModal').hidden = true; $('listText').value = ''; renderProds();
+};
+$('prodAgenda').onchange = () => { $('prodAgendaBox').hidden = !$('prodAgenda').checked; };
+async function scheduleJobInAgenda(job, time) {
+  const items = agStore();
+  for (let k = 0; k < job.parts.length; k++) {
+    const d = new Date(Date.now() + (k + 1) * 864e5), it = { id: 'a' + Math.random().toString(36).slice(2, 9), date: isoDay(d), time, kind: 'novedad', title: `${job.base} · ${tr('parte')} ${k + 1}`, notify: true, job: job.id, index: k };
+    await agNotify(it); items.push(it);
+  }
+  store.set('agenda', items); toast(tr('Programado en la agenda: uno por día.'), 'prodStatus');
+}
+
+// ---------- arranque v5 ----------
+paintStyles(); paintPro();
+if (!store.get('onboarded', false)) { $('obLang').value = LANG; $('onboard').hidden = false; } else applyUse(store.get('uso', 'cut'));
+
+// ---------------- idioma ----------------
+const ASR_BY_LANG = { es: 'spanish', en: 'english', pt: 'portuguese' };
+function langUI() {
+  $('uiLang').value = LANG; $('obLang').value = LANG;
+  if (!store.get('estiloActivo', '')) $('asrLang').value = ASR_BY_LANG[LANG] || 'spanish';
+  paintPro(); paintStyles(); renderProds();
+  if (typeof renderHistory === 'function') try { renderHistory(); } catch (e) {}
+}
+$('uiLang').onchange = () => setLang($('uiLang').value);
+window.addEventListener('langchange', langUI);
+langUI();

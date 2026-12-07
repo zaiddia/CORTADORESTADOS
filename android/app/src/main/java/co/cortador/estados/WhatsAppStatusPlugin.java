@@ -161,6 +161,48 @@ public class WhatsAppStatusPlugin extends Plugin {
         startActivityForResult(call, i, "filePicked");
     }
 
+    @PluginMethod
+    public void pickFiles(PluginCall call) {
+        JSArray types = call.getArray("types");
+        ArrayList<String> mimes = new ArrayList<>();
+        try { if (types != null) for (int k = 0; k < types.length(); k++) mimes.add(types.getString(k)); } catch (Exception ignored) {}
+        if (mimes.isEmpty()) mimes.add("*/*");
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        i.setType(mimes.size() == 1 ? mimes.get(0) : "*/*");
+        if (mimes.size() > 1) i.putExtra(Intent.EXTRA_MIME_TYPES, mimes.toArray(new String[0]));
+        startActivityForResult(call, i, "filesPicked");
+    }
+
+    private JSObject describe(Uri uri) {
+        JSObject r = new JSObject();
+        r.put("uri", uri.toString());
+        r.put("mime", getContext().getContentResolver().getType(uri));
+        String name = "archivo";
+        long size = 0;
+        try (Cursor c = getContext().getContentResolver().query(uri, new String[] { OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE }, null, null, null)) {
+            if (c != null && c.moveToFirst()) { name = c.getString(0); size = c.isNull(1) ? 0 : c.getLong(1); }
+        } catch (Exception ignored) {}
+        r.put("name", name);
+        r.put("size", size);
+        return r;
+    }
+
+    @ActivityCallback
+    private void filesPicked(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        Intent data = result.getData();
+        if (result.getResultCode() != android.app.Activity.RESULT_OK || data == null) { call.reject("cancelled"); return; }
+        JSArray arr = new JSArray();
+        if (data.getClipData() != null) {
+            for (int k = 0; k < data.getClipData().getItemCount(); k++) arr.put(describe(data.getClipData().getItemAt(k).getUri()));
+        } else if (data.getData() != null) arr.put(describe(data.getData()));
+        JSObject r = new JSObject();
+        r.put("files", arr);
+        call.resolve(r);
+    }
+
     @ActivityCallback
     private void filePicked(PluginCall call, ActivityResult result) {
         if (call == null) return;

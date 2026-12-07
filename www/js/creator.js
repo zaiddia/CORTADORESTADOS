@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 // Montaje automático al ritmo y plantillas (collage, antes/después, top 3, oferta, cumpleaños).
 
 export const MODES = {
@@ -6,7 +7,8 @@ export const MODES = {
   beforeafter: { title: 'Antes y después', min: 2, max: 2, hint: 'Dos fotos o videos: primero el «antes» y luego el «después».' },
   top3: { title: 'Top 3', min: 3, max: 5, hint: 'Tus productos o momentos favoritos en cuenta regresiva. Escribe un título para cada uno.' },
   offer: { title: 'Oferta del día', min: 1, max: 3, hint: 'Una o varias fotos del producto con precio, cuenta regresiva y tu contacto.' },
-  birthday: { title: 'Cumpleaños', min: 1, max: 4, hint: 'Fotos o videos de la persona, con su nombre y confeti.' }
+  birthday: { title: 'Cumpleaños', min: 1, max: 4, hint: 'Fotos o videos de la persona, con su nombre y confeti.' },
+  versus: { title: '¿Este o este?', min: 2, max: 2, hint: 'Dos opciones una sobre otra. Tus contactos responden A o B y te escriben.' }
 };
 
 const W = 720, H = 1280, FPS = 30;
@@ -37,7 +39,7 @@ export function buildVisual(spec) {
     }
     const n = cuts.length - 1;
     fs.push(`${Array.from({ length: n }, (_, k) => `[c${k}]`).join('')}concat=n=${n}:v=1:a=0[vout]`);
-  } else if (mode === 'collage') {
+  } else if (mode === 'collage' || mode === 'versus') {
     const n = items.length, layouts = {
       2: [[0, 0, 1, .5], [0, .5, 1, .5]],
       3: [[0, 0, 1, .5], [0, .5, .5, .5], [.5, .5, .5, .5]],
@@ -57,6 +59,10 @@ export function buildVisual(spec) {
       last = `[o${k}]`;
     });
     fs.push(`${last}trim=duration=${total.toFixed(3)},format=yuv420p[vout]`);
+    if (mode === 'versus') {
+      texts.push({ s: 0, e: total, text: 'A', style: 'number', x: 0.13, y: 0.08 }, { s: 0, e: total, text: 'B', style: 'number', x: 0.13, y: 0.58 });
+      texts.push({ s: 0, e: total, text: spec.title || tr('¿Cuál prefieres? Responde A o B'), style: 'tag', y: 0.5 });
+    }
   } else {
     // secuencias con fundido: antes/después, top 3, oferta, cumpleaños
     const order = mode === 'top3' ? items.map((_, i) => i).reverse() : items.map((_, i) => i);
@@ -72,8 +78,8 @@ export function buildVisual(spec) {
     fs.push(`${last}trim=duration=${total.toFixed(3)},format=yuv420p[vout]`);
     const seg = k => [Math.max(0, k * (each - XF) + (k ? XF / 2 : 0)), Math.min(total, (k + 1) * (each - XF) + XF / 2)];
     if (mode === 'beforeafter') {
-      texts.push({ ...rng(seg(0)), text: spec.labels?.[0] || 'ANTES', style: 'tag', y: 0.08 });
-      texts.push({ ...rng(seg(1)), text: spec.labels?.[1] || 'DESPUÉS', style: 'tag', y: 0.08 });
+      texts.push({ ...rng(seg(0)), text: spec.labels?.[0] || tr('ANTES'), style: 'tag', y: 0.08 });
+      texts.push({ ...rng(seg(1)), text: spec.labels?.[1] || tr('DESPUÉS'), style: 'tag', y: 0.08 });
     } else if (mode === 'top3') {
       order.forEach((i, k) => {
         const [a, b] = seg(k);
@@ -84,7 +90,7 @@ export function buildVisual(spec) {
     } else if (mode === 'offer') {
       if (spec.title) texts.push({ s: 0, e: total, text: spec.title, style: 'title', y: 0.54 });
     } else if (mode === 'birthday') {
-      texts.push({ s: 0.3, e: total, text: spec.title || '¡Feliz cumpleaños!', style: 'big', y: 0.13 });
+      texts.push({ s: 0.3, e: total, text: spec.title || tr('¡Feliz cumpleaños!'), style: 'big', y: 0.13 });
     }
     vout = '[vout]';
   }

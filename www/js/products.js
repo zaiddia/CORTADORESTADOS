@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 // Kit para negocios: diapositivas de producto (foto + nombre + precio) y tarjeta final de contacto.
 
 function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
@@ -20,7 +21,7 @@ function trimAlpha(img) {
 }
 async function toPNG(c) { const b = await new Promise(r => c.toBlob(r, 'image/png')); return new Uint8Array(await b.arrayBuffer()); }
 
-export async function productSlide(item, profile) {
+export async function productSlide(item, profile, watermark) {
   const W = 720, H = 1280, c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
   try { await document.fonts.load('900 60px Rubik'); } catch {}
@@ -54,10 +55,11 @@ export async function productSlide(item, profile) {
   const logo = await bmp(profile.logo);
   if (logo) { const lw = 150, lh = lw * logo.height / logo.width; g.globalAlpha = .95; g.drawImage(logo, 36, 50, lw, Math.min(lh, 110)); g.globalAlpha = 1; }
   else if (profile.name) { g.fillStyle = '#fff'; g.textAlign = 'left'; fitText(g, profile.name, 420, 34, 700); g.fillText(profile.name, 40, 92); }
+  if (watermark) { g.font = '500 20px Rubik, sans-serif'; g.textAlign = 'right'; g.textBaseline = 'bottom'; g.fillStyle = 'rgba(255,255,255,.75)'; g.fillText(typeof watermark === 'string' ? watermark : tr('Hecho con Cortador Estados'), W - 18, H - 14); }
   return toPNG(c);
 }
 
-export async function contactSlide(profile) {
+export async function contactSlide(profile, watermark) {
   const W = 720, H = 1280, c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
   try { await document.fonts.load('900 60px Rubik'); } catch {}
@@ -69,13 +71,14 @@ export async function contactSlide(profile) {
   let y = 420;
   if (logo) { const lw = Math.min(360, logo.width), lh = lw * logo.height / logo.width; g.drawImage(logo, (W - lw) / 2, 380 - Math.min(lh, 300), lw, Math.min(lh, 300)); y = 470; }
   if (profile.name) { g.fillStyle = '#fff'; fitText(g, profile.name, W - 80, 64, 900); g.fillText(profile.name, W / 2, y + 40); }
-  const cta = profile.cta || 'Escríbeme para hacer tu pedido';
+  const cta = profile.cta || tr('Escríbeme para hacer tu pedido');
   g.fillStyle = 'rgba(255,255,255,.9)'; fitText(g, cta, W - 100, 42, 500); g.fillText(cta, W / 2, y + 150);
   if (profile.phone) {
     fitText(g, profile.phone, 520, 56, 900); const tw = g.measureText(profile.phone).width;
     g.fillStyle = accent; rr(g, (W - tw) / 2 - 44, y + 230, tw + 88, 116, 58); g.fill();
     g.fillStyle = '#04210f'; g.fillText(profile.phone, W / 2, y + 290);
   }
+  if (watermark) { g.font = '500 20px Rubik, sans-serif'; g.textAlign = 'right'; g.textBaseline = 'bottom'; g.fillStyle = 'rgba(255,255,255,.75)'; g.fillText(typeof watermark === 'string' ? watermark : tr('Hecho con Cortador Estados'), W - 18, H - 14); }
   return toPNG(c);
 }
 
