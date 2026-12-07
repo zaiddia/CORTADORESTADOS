@@ -265,6 +265,11 @@ public class WhatsAppStatusPlugin extends Plugin {
                 .build();
             List<Effect> vfx = new ArrayList<>();
             vfx.add(FrameDropEffect.createDefaultFrameDropEffect(30f));
+            if (Boolean.TRUE.equals(call.getBoolean("enhanceImage", false))) {
+                vfx.add(new androidx.media3.effect.Brightness(0.04f));
+                vfx.add(new androidx.media3.effect.Contrast(0.08f));
+                vfx.add(new androidx.media3.effect.HslAdjustment.Builder().adjustSaturation(12f).build());
+            }
             if ("reframe".equals(frame) && nr > 0) {
                 vfx.add(new ReframeMatrix(rt, rc, offUs));
                 vfx.add(Presentation.createForWidthAndHeight(outW, outH, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP));
@@ -706,6 +711,37 @@ public class WhatsAppStatusPlugin extends Plugin {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    // ---------- trabajo en segundo plano ----------
+
+    @PluginMethod
+    public void keepAwake(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", true));
+        Intent i = new Intent(getContext(), ProcessingService.class);
+        try {
+            if (on) {
+                i.putExtra("title", call.getString("title", "Procesando tus estados"));
+                i.putExtra("text", call.getString("text", ""));
+                i.putExtra("progress", call.getInt("progress", -1));
+                if (Build.VERSION.SDK_INT >= 26) getContext().startForegroundService(i); else getContext().startService(i);
+            } else {
+                getContext().stopService(i);
+            }
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("No se pudo mantener activo: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void notifyDone(PluginCall call) {
+        try {
+            ProcessingService.ensureChannel(getContext());
+            android.app.NotificationManager nm = (android.app.NotificationManager) getContext().getSystemService(android.content.Context.NOTIFICATION_SERVICE);
+            nm.notify(4402, ProcessingService.build(getContext(), call.getString("title", "¡Listo!"), call.getString("text", ""), 100, false, "listo"));
+        } catch (Exception ignored) {}
+        call.resolve();
     }
 
     // ---------- voz en off (texto a voz del teléfono, sin internet) ----------
