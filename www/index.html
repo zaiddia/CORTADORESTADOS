@@ -56,7 +56,16 @@ button:disabled{opacity:.5;cursor:default}
     </div>
     <input type="file" id="file" accept="video/*,audio/*">
     <div class="row"><button type="button" id="openStatuses" class="primary" style="flex:1" hidden>Ver estados de mis contactos</button></div>
-    <div class="row"><button type="button" id="openProducts" style="flex:1">Crear estado de productos</button><button type="button" id="openProfile" style="flex:1">Mi negocio</button></div>
+    <div class="tools">
+      <button type="button" data-tool="montage"><b>🎵 Montaje al ritmo</b><span>Fotos y videos cortados al compás</span></button>
+      <button type="button" data-tool="templates"><b>🧩 Plantillas</b><span>Collage, antes y después, top 3, oferta, cumpleaños</span></button>
+      <button type="button" id="openProducts"><b>🛍️ Estado de productos</b><span>Fotos con precio y tu contacto</span></button>
+      <button type="button" id="openAgenda"><b>📅 Agenda</b><span>Plan de la semana y recordatorios</span></button>
+      <button type="button" id="openProfile"><b>🏪 Mi negocio</b><span>Logo, WhatsApp y colores</span></button>
+    </div>
+    <style>.tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:14px}
+    .tools button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;border-radius:14px;background:#0b141a;border:1px solid var(--line);padding:12px 14px;min-height:64px}
+    .tools button span{font-weight:400;font-size:13px;color:var(--muted)}</style>
   </section>
 
   <style>
@@ -139,6 +148,10 @@ button:disabled{opacity:.5;cursor:default}
           <option value="blur">Vertical 9:16 con fondo desenfocado</option>
           <option value="reframe">Vertical 9:16 siguiendo a la persona (encuadre inteligente)</option>
         </select>
+        <label for="bgMode" style="margin-top:10px">Fondo detrás de la persona<span class="pro">PRO</span></label>
+        <select id="bgMode"><option value="none">Sin cambiar</option><option value="blur">Desenfocado (modo retrato)</option><option value="color">Color de mi marca</option><option value="photo">Una foto mía</option></select>
+        <div class="row" id="bgPhotoRow" hidden><button type="button" class="small" id="pickBgPhoto">Elegir foto de fondo</button><span class="muted" id="bgPhotoName"></span></div>
+        <p class="muted" style="margin:6px 0 0">Funciona mejor con una persona de frente. Tarda un poco más.</p>
       </div>
 
       <div class="grp">
@@ -149,6 +162,13 @@ button:disabled{opacity:.5;cursor:default}
             <div><label for="asrModel">Precisión</label><select id="asrModel"><option value="base">Estándar (descarga ~80 MB)</option><option value="small">Máxima (descarga ~250 MB)</option></select></div>
             <div><label for="asrLang">Idioma</label><select id="asrLang"><option value="spanish">Español</option><option value="english">Inglés</option><option value="portuguese">Portugués</option><option value="auto">Detectar</option></select></div>
           </div>
+          <div class="grid" style="margin-top:10px">
+            <div><label for="capStyle">Estilo</label><select id="capStyle"><option value="classic">Clásico (palabra en color)</option><option value="box">Caja</option><option value="pop">Una palabra a la vez</option><option value="neon">Neón</option></select></div>
+            <div><label for="capPos">Posición</label><select id="capPos"><option value="bottom">Abajo</option><option value="middle">Centro</option><option value="top">Arriba</option></select></div>
+            <div><label for="transMode">Traducción</label><select id="transMode"><option value="none">Sin traducir</option><option value="both">Dos idiomas</option><option value="translated">Solo traducido</option></select></div>
+            <div><label for="transTo">Traducir a</label><select id="transTo"><option value="en">Inglés</option><option value="es">Español</option><option value="pt">Portugués</option><option value="fr">Francés</option><option value="it">Italiano</option><option value="de">Alemán</option></select></div>
+          </div>
+          <div class="row"><button type="button" class="small" id="editCaps">✏️ Revisar y corregir subtítulos</button></div>
           <p class="muted" style="margin:8px 0 0">El modelo se descarga una sola vez (con Wi-Fi es mejor) y luego funciona sin internet.</p>
         </div>
         <label class="chk"><input type="checkbox" id="label"><span>Mostrar «1/3, 2/3…» en cada parte</span></label>
@@ -158,6 +178,17 @@ button:disabled{opacity:.5;cursor:default}
         <h3>AUDIO</h3>
         <label class="chk"><input type="checkbox" id="enhance"><span>Mejorar audio<span class="pro">PRO</span><small>Quita el ruido de fondo de la voz y nivela el volumen de todas las partes.</small></span></label>
         <label class="chk"><input type="checkbox" id="fade" checked><span>Suavizar el audio al inicio y al final</span></label>
+        <label class="chk vo-only"><input type="checkbox" id="useVoice"><span>Voz en off<span class="pro">PRO</span><small>Escribe un texto y una voz lo narra (voces de tu teléfono, sin internet).</small></span></label>
+        <div class="sub" id="voiceBox" hidden>
+          <textarea id="voiceText" rows="3" placeholder="Ej.: Llegaron los zapatos nuevos. Escríbeme para hacer tu pedido."></textarea>
+          <div class="row" style="margin-top:8px"><button type="button" class="small ideasBtn" data-target="voiceText">💡 Ideas de texto</button><button type="button" class="small" id="voiceTest">▶ Escuchar</button></div>
+          <div class="grid" style="margin-top:10px">
+            <div><label for="voiceSel">Voz</label><select id="voiceSel" class="voiceSel"><option value="">Predeterminada</option></select></div>
+            <div><label for="voiceRate">Velocidad</label><select id="voiceRate"><option value="0.9">Lenta</option><option value="1" selected>Normal</option><option value="1.15">Rápida</option></select></div>
+            <div><label for="voiceWhere">Dónde</label><select id="voiceWhere"><option value="first">Inicio de la primera parte</option><option value="all">Inicio de cada parte</option></select></div>
+          </div>
+          <audio id="voicePrev" controls hidden style="width:100%;margin-top:8px"></audio>
+        </div>
         <div id="musicOpts">
           <label class="chk"><input type="checkbox" id="useMusic"><span>Agregar una canción al video</span></label>
           <div class="sub" id="musicBox" hidden>
@@ -187,6 +218,15 @@ button:disabled{opacity:.5;cursor:default}
         <label class="chk"><input type="checkbox" id="useLogo"><span>Poner mi logo<span class="pro">PRO</span><small id="logoHint">Configúralo en «Mi negocio».</small></span></label>
         <label class="chk"><input type="checkbox" id="useCta"><span>Mensaje final de contacto<span class="pro">PRO</span><small>Los últimos 3 segundos muestran tu mensaje y número.</small></span></label>
         <div class="sub" id="ctaBox" hidden><label for="ctaWhere">Dónde</label><select id="ctaWhere"><option value="last">Solo en la última parte</option><option value="all">En todas las partes</option></select></div>
+        <label class="chk"><input type="checkbox" id="useStickers"><span>Stickers de venta<span class="pro">PRO</span><small>Precio, cuenta regresiva, insignia y código QR a tu WhatsApp.</small></span></label>
+        <div class="sub" id="stickerBox" hidden>
+          <div class="grid">
+            <div><label for="stPrice">Precio</label><input id="stPrice" placeholder="$45.000"></div>
+            <div><label for="stCount">Cuenta regresiva</label><input id="stCount" list="countList" placeholder="Solo hoy"><datalist id="countList"><option>Solo hoy</option><option>Termina hoy 8 pm</option><option>Últimas unidades</option><option>Solo este fin de semana</option></datalist></div>
+            <div><label for="stBadge">Insignia</label><select id="stBadge"><option value="">Ninguna</option><option>NUEVO</option><option>OFERTA</option><option>ENVÍO GRATIS</option><option>AGOTADO</option><option>-20%</option><option>2x1</option></select></div>
+          </div>
+          <label class="chk"><input type="checkbox" id="stQr"><span>Código QR para escribirte por WhatsApp<small>Usa el número de «Mi negocio».</small></span></label>
+        </div>
       </div>
 
       <div class="grp">
@@ -218,6 +258,8 @@ button:disabled{opacity:.5;cursor:default}
       <div><label for="prodLimit">Duración máx. por estado</label><select id="prodLimit"><option>15</option><option selected>30</option><option>60</option><option>90</option></select></div>
     </div>
     <label class="chk"><input type="checkbox" id="prodContact" checked><span>Tarjeta final con mi contacto</span></label>
+    <label class="chk native-only"><input type="checkbox" id="prodCutout"><span>Quitar el fondo de las fotos<span class="pro">PRO</span><small>La IA del teléfono recorta el producto y lo pone sobre el color de tu marca.</small></span></label>
+    <label class="chk native-only"><input type="checkbox" id="prodNarrate"><span>Narrar nombre y precio con voz<span class="pro">PRO</span></span></label>
     <label class="chk"><input type="checkbox" id="prodMusicOn"><span>Música de fondo</span></label>
     <div class="sub" id="prodMusicBox" hidden>
       <div class="row" style="margin-top:0"><button type="button" class="small" id="prodPickMusic">Elegir canción</button><span class="muted" id="prodMusicName">Ninguna</span></div>
@@ -251,6 +293,8 @@ button:disabled{opacity:.5;cursor:default}
     </div>
     <div id="stBody" hidden>
       <div class="seg-ctl" id="stFilter" style="margin-top:12px"><button type="button" data-v="all" class="on">Todos</button><button type="button" data-v="video">Videos</button><button type="button" data-v="image">Fotos</button></div>
+      <div class="seg-ctl" id="stWhen" style="margin-top:8px"><button type="button" data-v="all" class="on">Cualquier día</button><button type="button" data-v="today">Hoy</button><button type="button" data-v="yesterday">Ayer</button></div>
+      <label class="chk"><input type="checkbox" id="stAuto"><span>Guardar automáticamente los estados nuevos<small>Cada vez que abras esta pantalla se guardan en tu galería los que aún no tengas.</small></span></label>
       <div class="row"><button type="button" class="small" id="stRefresh">Actualizar</button><button type="button" class="small" id="stSaveAll">Guardar todos</button><span class="muted" id="stCount"></span></div>
       <div class="stgrid" id="stGrid"></div>
     </div>
@@ -263,6 +307,64 @@ button:disabled{opacity:.5;cursor:default}
     <button type="button" class="nav" id="vNext" style="right:8px" aria-label="Siguiente">›</button>
     <div class="bar2"><button class="primary" type="button" id="vSave">Guardar</button><button type="button" id="vUse">Cortar o editar</button><button type="button" id="vShare">Compartir</button><button type="button" id="vClose">Cerrar</button></div>
   </div>
+
+  <section class="card" id="creator" hidden>
+    <h2 id="crTitle">Montaje al ritmo</h2>
+    <div id="crModeBox"><label for="crMode">Plantilla</label>
+      <select id="crMode"><option value="collage">Collage animado</option><option value="beforeafter">Antes y después</option><option value="top3">Top 3</option><option value="offer">Oferta del día</option><option value="birthday">Cumpleaños</option></select></div>
+    <p class="muted" id="crHint" style="margin-top:8px"></p>
+    <div id="crList" class="crlist"></div>
+    <div class="row"><button type="button" id="crAdd">+ Agregar fotos o videos</button><input type="file" id="crFiles" accept="image/*,video/*" multiple></div>
+    <div class="grid" style="margin-top:14px">
+      <div><label for="crDur">Duración</label><select id="crDur"><option>15</option><option selected>30</option><option>60</option><option>90</option></select></div>
+      <div id="crTitleBox"><label for="crText" id="crTextLabel">Título</label><input id="crText"></div>
+    </div>
+    <div class="row" id="crIdeasRow"><button type="button" class="small ideasBtn" data-target="crText">💡 Ideas de texto</button></div>
+    <div class="grid" id="crOfferBox" style="margin-top:10px" hidden>
+      <div><label for="crPrice">Precio</label><input id="crPrice" placeholder="$45.000"></div>
+      <div><label for="crCount">Cuenta regresiva</label><input id="crCount" list="countList" value="Solo hoy"></div>
+      <div><label for="crBadge">Insignia</label><select id="crBadge"><option>OFERTA</option><option>NUEVO</option><option>-20%</option><option>2x1</option><option value="">Ninguna</option></select></div>
+    </div>
+    <div class="row"><button type="button" class="small" id="crPickSong">🎵 Elegir canción</button><span class="muted" id="crSongName">Sin canción</span></div>
+    <label class="chk"><input type="checkbox" id="crChorus" checked><span>Empezar en el coro</span></label>
+    <label class="chk vo-only"><input type="checkbox" id="crUseVoice"><span>Voz en off</span></label>
+    <div class="sub" id="crVoiceBox" hidden>
+      <textarea id="crVoiceText" rows="2" placeholder="Texto que dirá la voz"></textarea>
+      <div class="row" style="margin-top:8px"><button type="button" class="small ideasBtn" data-target="crVoiceText">💡 Ideas</button><select id="crVoiceSel" class="voiceSel" style="width:auto"><option value="">Voz predeterminada</option></select></div>
+    </div>
+    <label class="chk"><input type="checkbox" id="crLogo"><span>Poner mi logo</span></label>
+    <label class="chk"><input type="checkbox" id="crCta" checked><span>Mensaje final con mi contacto</span></label>
+    <div class="row"><button class="primary" id="crGo" type="button">Crear video</button><button type="button" id="crClose">Cerrar</button></div>
+    <div id="crProg" hidden><div class="bar"><i id="crBar"></i></div><p class="muted" id="crStatus" style="margin-top:6px"></p></div>
+  </section>
+  <style>.crlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-top:10px}
+  .crit{position:relative;background:#0b141a;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .crit img,.crit video{width:100%;aspect-ratio:3/4;object-fit:cover;display:block;background:#000}
+  .crit input{border:0;border-top:1px solid var(--line);border-radius:0;min-height:36px;font-size:14px;padding:6px 8px}
+  .crit .rm{position:absolute;right:4px;top:4px;min-height:30px;width:30px;padding:0;background:rgba(0,0,0,.6)}
+  .crit .n{position:absolute;left:6px;top:6px;font-size:12px;font-weight:700;background:rgba(0,0,0,.6);border-radius:8px;padding:1px 6px}</style>
+
+  <section class="card" id="agenda" hidden>
+    <h2>Agenda de estados</h2>
+    <p class="muted">Planea qué publicar cada día. La app te avisa a la hora elegida y abre lo que necesitas.</p>
+    <div class="row"><button type="button" class="primary" id="agPlan">✨ Plan sugerido para mi negocio</button><button type="button" id="agAdd">+ Agregar</button></div>
+    <div id="agForm" class="sub" style="margin-left:0" hidden>
+      <div class="grid">
+        <div><label for="agDay">Día</label><select id="agDay"></select></div>
+        <div><label for="agTime">Hora</label><input id="agTime" type="time" value="12:00"></div>
+        <div><label for="agKind">Tipo</label><select id="agKind"></select></div>
+      </div>
+      <div style="margin-top:10px"><label for="agTitle">Qué publicar</label><input id="agTitle" placeholder="Ej.: Oferta de zapatos"></div>
+      <label class="chk native-only"><input type="checkbox" id="agNotify" checked><span>Recordarme a esa hora</span></label>
+      <div class="row"><button class="primary" type="button" id="agSave">Guardar</button><button type="button" id="agCancel">Cancelar</button></div>
+    </div>
+    <div id="agList" style="margin-top:12px"></div>
+    <p class="toast" id="agMsg"></p>
+    <div class="row"><button type="button" id="agClose">Cerrar</button></div>
+  </section>
+  <style>.agday{margin-top:12px}.agday h3{font-size:14px;color:var(--muted);margin:0 0 6px;font-weight:700}
+  .agit{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;background:#0b141a;border:1px solid var(--line);margin-top:6px}
+  .agit.hl{border-color:var(--accent)}.agit .t{flex:1}.agit .t b{display:block}.agit .t span{font-size:13px;color:var(--muted)}</style>
 
   <section class="card" id="profile" hidden>
     <h2>Mi negocio</h2>
@@ -323,6 +425,29 @@ button:disabled{opacity:.5;cursor:default}
     </ol>
   </section>
 </main>
+
+<div class="modal" id="capEditor" hidden role="dialog" aria-label="Corregir subtítulos">
+  <div class="mbox">
+    <h2>Corregir subtítulos</h2>
+    <p class="muted">Toca un texto para corregirlo. Con ▶ escuchas ese momento.</p>
+    <div id="capRows" class="caprows"></div>
+    <div class="row"><button class="primary" type="button" id="capSave">Guardar cambios</button><button type="button" id="capCancel">Cancelar</button></div>
+  </div>
+</div>
+<div class="modal" id="ideas" hidden role="dialog" aria-label="Ideas de texto">
+  <div class="mbox">
+    <h2>Ideas de texto</h2>
+    <div class="grid"><div><label for="idKind">Para</label><select id="idKind"></select></div><div><label for="idProduct">Producto o nombre</label><input id="idProduct"></div><div><label for="idPrice">Precio</label><input id="idPrice"></div></div>
+    <div class="row"><button type="button" class="small" id="idAi" hidden>✨ Crear con la IA del teléfono</button><span class="muted" id="idAiMsg"></span></div>
+    <div id="idList" class="idlist"></div>
+    <div class="row"><button type="button" id="idClose">Cerrar</button></div>
+  </div>
+</div>
+<style>.modal{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.7);display:flex;align-items:flex-end;justify-content:center;padding:env(safe-area-inset-top) 0 0}
+.mbox{background:var(--card);border-radius:20px 20px 0 0;width:100%;max-width:760px;max-height:88vh;overflow:auto;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
+.caprows{display:grid;gap:8px;margin-top:10px}.caprow{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:8px;align-items:center}
+.caprow span{font-size:13px;color:var(--muted);min-width:44px}.caprow button{min-height:40px;width:40px;padding:0}
+.idlist{display:grid;gap:8px;margin-top:12px}.idlist button{text-align:left;font-weight:500;border-radius:12px;background:#0b141a;border:1px solid var(--line)}</style>
 
 <div class="sheet" id="sheet" role="dialog" aria-label="Publicar en orden">
   <div class="in">

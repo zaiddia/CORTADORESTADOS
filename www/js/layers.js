@@ -109,7 +109,8 @@ function wrapText(g, text, maxW) {
 /** Subtítulos con estilo: classic | box | pop | neon */
 function drawCaption(g, W, H, st, o, u) {
   const style = o.capStyle || 'classic', accent = o.accent || '#25d366';
-  const yFrac = o.capPos === 'top' ? 0.2 : o.capPos === 'middle' ? 0.5 : (o.captionY || 0.72);
+  const sk = o.stickers || {}, low = sk.price || sk.qr;
+  const yFrac = o.capPos === 'top' ? 0.2 : o.capPos === 'middle' ? 0.5 : (low ? 0.52 : (o.captionY || 0.72));
   const mode = o.transMode || 'none', tr = o.translations || {};
   const cueText = st.cue.words.map(w => w.w).join(' ');
   const translated = tr[cueText];
@@ -170,13 +171,13 @@ function drawStickers(g, W, H, st, o, u) {
     g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 0, 2 * u); g.restore();
   }
   if (sk.price) {
-    g.save(); g.translate(40 * u, H - 330 * u); g.scale(k, k);
+    g.save(); g.translate(40 * u, H - 400 * u); g.scale(k, k);
     g.font = `900 ${58 * u}px Rubik, sans-serif`; const tw = g.measureText(sk.price).width;
     g.fillStyle = accent; rr(g, 0, -50 * u, tw + 56 * u, 100 * u, 50 * u); g.fill();
     g.fillStyle = '#04210f'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(sk.price, 28 * u, 3 * u); g.restore();
   }
   if (sk.qr) {
-    const c = qrCanvas(sk.qr), size = 150 * u, x = W - size - 34 * u, y = H - size - 120 * u;
+    const c = qrCanvas(sk.qr), size = 150 * u, x = W - size - 34 * u, y = H - 490 * u;
     g.fillStyle = '#fff'; rr(g, x - 10 * u, y - 44 * u, size + 20 * u, size + 54 * u, 16 * u); g.fill();
     g.drawImage(c, x, y, size, size);
     g.fillStyle = '#111'; g.font = `700 ${22 * u}px Rubik, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(sk.qrLabel || 'Escríbeme', x + size / 2, y - 22 * u);
