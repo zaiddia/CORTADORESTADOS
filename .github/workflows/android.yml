@@ -35,13 +35,16 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk ../CortadorEstados.apk
+          ./gradlew assembleFullRelease assemblePlayRelease --no-daemon --stacktrace
+          cp app/build/outputs/apk/full/release/app-full-release.apk ../CortadorEstados.apk
+          cp app/build/outputs/apk/play/release/app-play-release.apk ../CortadorEstados-PlayStore.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: CortadorEstados-apk
-          path: CortadorEstados.apk
+          path: |
+            CortadorEstados.apk
+            CortadorEstados-PlayStore.apk
 
       - name: Publicar en Releases (enlace fácil para el teléfono)
         if: github.ref == 'refs/heads/main'
@@ -49,6 +52,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="v5.0.${{ github.run_number }}"
-          gh release create "$TAG" CortadorEstados.apk \
+          gh release create "$TAG" CortadorEstados.apk CortadorEstados-PlayStore.apk \
             --title "Cortador Estados $TAG" \
-            --notes "Descarga CortadorEstados.apk desde el teléfono e instálalo." --latest
+            --notes "CortadorEstados.apk: versión completa (con descargador de enlaces). CortadorEstados-PlayStore.apk: versión para la Play Store (sin descargador)." --latest

@@ -36,6 +36,16 @@ android {
             keyPassword 'estados123'
         }
     }
+    // Dos versiones: «play» (para la Play Store, sin descargador) y «full» (APK directa, con descargador de enlaces).
+    flavorDimensions = ["dist"]
+    productFlavors {
+        full { dimension "dist" }
+        play { dimension "dist" }
+    }
+    packaging {
+        // el descargador necesita sus librerías nativas extraídas
+        jniLibs { useLegacyPackaging = true }
+    }
     buildTypes {
         debug {
             signingConfig signingConfigs.estados
@@ -55,6 +65,10 @@ dependencies {
     implementation "com.google.mlkit:translate:17.0.3"
     implementation "com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1"
     implementation "com.google.mlkit:genai-prompt:1.0.0-beta5"
+    // descargador de enlaces (yt-dlp), solo en la versión completa
+    fullImplementation "io.github.junkfood02.youtubedl-android:library:0.18.1"
+    fullImplementation "io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1"
+    fullImplementation "org.jetbrains.kotlin:kotlin-stdlib:2.1.0"
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"

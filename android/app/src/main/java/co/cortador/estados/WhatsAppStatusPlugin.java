@@ -1018,7 +1018,19 @@ public class WhatsAppStatusPlugin extends Plugin {
     private void handleIncoming(Intent intent) {
         if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
         Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
-        if (uri == null) return;
+        if (uri == null) {
+            // enlace compartido (YouTube, TikTok, Instagram…): se abre en el descargador
+            String text = intent.getStringExtra(Intent.EXTRA_TEXT);
+            if (text == null) return;
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("https?://\\S+").matcher(text);
+            if (!m.find()) return;
+            intent.setAction(null);
+            JSObject r = new JSObject();
+            r.put("url", m.group());
+            pendingShared = r;
+            notifyListeners("sharedFile", r, true);
+            return;
+        }
         String mime = intent.getType();
         intent.setAction(null); // no procesarlo dos veces
         new Thread(() -> {
