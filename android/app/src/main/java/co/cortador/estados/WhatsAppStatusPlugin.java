@@ -590,18 +590,20 @@ public class WhatsAppStatusPlugin extends Plugin {
             return;
         }
         boolean image = mime != null && mime.startsWith("image");
+        boolean audio = mime != null && mime.startsWith("audio");
+        String pubDir = image ? Environment.DIRECTORY_PICTURES : audio ? Environment.DIRECTORY_MUSIC : Environment.DIRECTORY_MOVIES;
         try (InputStream src = in) {
             if (Build.VERSION.SDK_INT >= 29) {
                 ContentResolver cr = getContext().getContentResolver();
                 ContentValues v = new ContentValues();
                 v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
                 v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
-                v.put(MediaStore.MediaColumns.RELATIVE_PATH, (image ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_MOVIES) + "/" + folder);
-                Uri dest = cr.insert(image ? MediaStore.Images.Media.EXTERNAL_CONTENT_URI : MediaStore.Video.Media.EXTERNAL_CONTENT_URI, v);
+                v.put(MediaStore.MediaColumns.RELATIVE_PATH, pubDir + "/" + folder);
+                Uri dest = cr.insert(image ? MediaStore.Images.Media.EXTERNAL_CONTENT_URI : audio ? MediaStore.Audio.Media.EXTERNAL_CONTENT_URI : MediaStore.Video.Media.EXTERNAL_CONTENT_URI, v);
                 if (dest == null) throw new Exception("MediaStore");
                 try (OutputStream os = cr.openOutputStream(dest)) { copy(src, os); }
             } else {
-                File dir = new File(Environment.getExternalStoragePublicDirectory(image ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_MOVIES), folder);
+                File dir = new File(Environment.getExternalStoragePublicDirectory(pubDir), folder);
                 dir.mkdirs();
                 File out = new File(dir, name);
                 try (OutputStream os = new FileOutputStream(out)) { copy(src, os); }

@@ -51,7 +51,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v5.0.${{ github.run_number }}"
+          TAG="v5.1.${{ github.run_number }}"
           gh release create "$TAG" CortadorEstados.apk CortadorEstados-PlayStore.apk \
             --title "Cortador Estados $TAG" \
             --notes "CortadorEstados.apk: versión completa (con descargador de enlaces). CortadorEstados-PlayStore.apk: versión para la Play Store (sin descargador)." --latest

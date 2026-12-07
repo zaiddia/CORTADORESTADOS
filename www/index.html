@@ -64,6 +64,7 @@ button:disabled{opacity:.5;cursor:default}
       <button type="button" data-tool="montage"><b>🎵 Montaje al ritmo</b><span>Fotos y videos cortados al compás</span></button>
       <button type="button" data-tool="templates"><b>🧩 Plantillas</b><span>Collage, antes y después, top 3, oferta, cumpleaños</span></button>
       <button type="button" id="openProducts"><b>🛍️ Estado de productos</b><span>Fotos con precio y tu contacto</span></button>
+      <button type="button" id="openDownloader" hidden><b>🔗 Descargar de un enlace</b><span>YouTube, TikTok, Instagram, Facebook y más</span></button>
       <button type="button" id="openAgenda"><b>📅 Agenda</b><span>Plan de la semana y recordatorios</span></button>
       <button type="button" id="openProfile"><b>🏪 Mi negocio</b><span>Logo, WhatsApp y colores</span></button>
     </div>
@@ -364,6 +365,20 @@ button:disabled{opacity:.5;cursor:default}
   .crit .rm{position:absolute;right:4px;top:4px;min-height:30px;width:30px;padding:0;background:rgba(0,0,0,.6)}
   .crit .n{position:absolute;left:6px;top:6px;font-size:12px;font-weight:700;background:rgba(0,0,0,.6);border-radius:8px;padding:1px 6px}</style>
 
+  <section class="card" id="downloader" hidden>
+    <h2>🔗 Descargar de un enlace</h2>
+    <p class="muted">En YouTube, TikTok, Instagram, Facebook u otra app toca <b>Compartir</b> y elige esta app, o copia el enlace y pégalo aquí. Descarga solo videos tuyos o con permiso de su autor.</p>
+    <div class="row"><input id="dlUrl" type="url" inputmode="url" placeholder="https://…" style="flex:1"><button type="button" class="small" id="dlPaste">Pegar</button></div>
+    <div class="grid" style="margin-top:10px">
+      <div><label>Descargar</label><div class="seg-ctl" id="dlKind"><button type="button" data-v="video" class="on">Video</button><button type="button" data-v="audio">Solo audio</button></div></div>
+      <div id="dlQBox"><label for="dlQuality">Calidad</label><select id="dlQuality"><option value="720">720p (recomendada)</option><option value="1080">1080p</option><option value="480">480p (menos datos)</option></select></div>
+    </div>
+    <div id="dlInfo" class="dlinfo" hidden><img id="dlThumb" alt=""><div><b id="dlTitle"></b><span class="muted" id="dlMeta"></span></div></div>
+    <div id="dlProg" hidden><div class="bar"><i id="dlBar"></i></div><p class="muted" id="dlMsg" style="margin-top:6px"></p></div>
+    <div class="row" id="dlDone" hidden><button type="button" class="primary" id="dlCut">✂️ Cortar para estados</button><button type="button" id="dlSave">💾 Guardar en el teléfono</button></div>
+    <div class="row"><button type="button" class="primary" id="dlGo">Descargar</button><button type="button" id="dlCancel" hidden>Cancelar</button><button type="button" id="dlClose">Cerrar</button></div>
+    <style>.dlinfo{display:flex;gap:12px;align-items:center;margin-top:12px;background:#0b141a;border:1px solid var(--line);border-radius:12px;padding:8px}.dlinfo img{width:96px;height:54px;object-fit:cover;border-radius:8px;background:#000}.dlinfo div{display:flex;flex-direction:column;gap:2px;min-width:0}.dlinfo b{overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}</style>
+  </section>
   <section class="card" id="agenda" hidden>
     <h2>Agenda de estados</h2>
     <p class="muted">Planea qué publicar cada día. La app te avisa a la hora elegida y abre lo que necesitas.</p>

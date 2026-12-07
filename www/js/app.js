@@ -1062,6 +1062,7 @@ if (NATIVE) {
   }).catch(() => {});
   let lastShared = '';
   const openShared = r => {
+    if (r && r.url) { openDownloader(r.url); return; }
     if (!r || !r.path || r.path + r.name === lastShared) return; lastShared = r.path + r.name;
     loadSource({ uri: 'file://' + r.path, name: r.name || 'compartido', mime: r.mime });
   };
@@ -1719,3 +1720,71 @@ function langUI() {
 $('uiLang').onchange = () => setLang($('uiLang').value);
 window.addEventListener('langchange', langUI);
 langUI();
+
+// ---------------- descargar de un enlace (solo versión completa) ----------------
+const DL = NATIVE ? window.capacitorExports.registerPlugin('Downloader') : null;
+const DLS = { kind: 'video', file: null, id: '', busy: false };
+const SITES = [[/youtu\.?be/, 'YouTube'], [/tiktok/, 'TikTok'], [/instagram/, 'Instagram'], [/facebook|fb\.watch|fb\.com/, 'Facebook'], [/twitter|x\.com/, 'X'], [/vimeo/, 'Vimeo'], [/pinterest|pin\.it/, 'Pinterest'], [/threads/, 'Threads'], [/snapchat/, 'Snapchat'], [/likee/, 'Likee'], [/kwai/, 'Kwai'], [/dailymotion/, 'Dailymotion'], [/twitch/, 'Twitch'], [/reddit/, 'Reddit'], [/soundcloud/, 'SoundCloud']];
+const siteOf = u => { for (const [re, n] of SITES) if (re.test(u)) return n; try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+const cleanUrl = t => { const m = /https?:\/\/\S+/.exec(t || ''); return m ? m[0].replace(/[)\].,»"']+$/, '') : ''; };
+function dlSet(t, r) { $('dlProg').hidden = false; $('dlMsg').textContent = t; if (r != null) $('dlBar').style.width = (r * 100).toFixed(1) + '%'; }
+function openDownloader(url) {
+  if (!DL) return;
+  ['pick', 'setup', 'products', 'creator', 'agenda', 'profile', 'statuses'].forEach(id => { const e = $(id); if (e) e.hidden = true; });
+  $('downloader').hidden = false;
+  if (url) { $('dlUrl').value = cleanUrl(url) || url; dlInfo(); }
+  $('downloader').scrollIntoView({ behavior: 'smooth' });
+}
+if (DL) DL.available().then(r => { if (r.available) $('openDownloader').hidden = false; }).catch(() => {});
+$('openDownloader').onclick = () => openDownloader();
+$('dlClose').onclick = () => { $('downloader').hidden = true; $('pick').hidden = false; };
+$('dlPaste').onclick = async () => {
+  try { const t = await navigator.clipboard.readText(); const u = cleanUrl(t); if (u) { $('dlUrl').value = u; dlInfo(); } else dlSet(tr('No hay un enlace copiado.')); }
+  catch { $('dlUrl').focus(); dlSet(tr('Mantén presionado el cuadro y elige «Pegar».')); }
+};
+$('dlKind').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; DLS.kind = b.dataset.v; $('dlKind').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); $('dlQBox').hidden = DLS.kind === 'audio'; };
+$('dlUrl').onchange = () => dlInfo();
+let dlInfoSeq = 0;
+async function dlInfo() {
+  const url = cleanUrl($('dlUrl').value); if (!url || !DL) return;
+  const seq = ++dlInfoSeq; $('dlDone').hidden = true; DLS.file = null;
+  $('dlInfo').hidden = false; $('dlThumb').removeAttribute('src'); $('dlTitle').textContent = tr('Buscando el video…'); $('dlMeta').textContent = siteOf(url);
+  try {
+    const r = await DL.info({ url }); if (seq !== dlInfoSeq) return;
+    $('dlTitle').textContent = r.title || tr('Video');
+    $('dlMeta').textContent = [r.site || siteOf(url), r.uploader, r.duration ? fmt(r.duration) : ''].filter(Boolean).join(' · ');
+    if (r.thumbnail) $('dlThumb').src = r.thumbnail;
+  } catch (e) { if (seq !== dlInfoSeq) return; $('dlTitle').textContent = tr('No se pudo leer el enlace'); $('dlMeta').textContent = dlError(e); }
+}
+function dlError(e) {
+  const m = String(e && e.message || e || '');
+  if (/private|login|log in|sign in|cookies|authentication/i.test(m)) return tr('El video es privado o pide iniciar sesión.');
+  if (/unsupported url/i.test(m)) return tr('Este sitio no es compatible o el enlace no es de un video.');
+  if (/unable to download|resolve|network|timed out|connection/i.test(m)) return tr('Revisa tu conexión a internet e inténtalo de nuevo.');
+  if (/cancelado/.test(m)) return tr('Descarga cancelada.');
+  return m.slice(0, 160);
+}
+$('dlGo').onclick = async () => {
+  const url = cleanUrl($('dlUrl').value);
+  if (!url) { dlSet(tr('Pega primero el enlace del video.')); return; }
+  if (DLS.busy) return; DLS.busy = true; $('dlGo').disabled = true; $('dlCancel').hidden = false; $('dlDone').hidden = true;
+  DLS.id = 'd' + Date.now().toString(36);
+  dlSet(tr('Descargando…'), 0);
+  bg.start(tr('Descargando el video'));
+  const sub = await DL.addListener('progress', p => { if (p.id !== DLS.id || p.progress < 0) return; const r = Math.min(1, p.progress / 100); dlSet(`${tr('Descargando…')} ${Math.round(p.progress)}%` + (p.eta > 0 ? ` · ${fmt(p.eta)}` : ''), r); bg.progress(r, ''); });
+  try {
+    const r = await DL.download({ url, id: DLS.id, audio: DLS.kind === 'audio', maxHeight: +$('dlQuality').value });
+    DLS.file = r; dlSet(`${tr('Descargado')}: ${r.name} (${(r.size / 1048576).toFixed(1)} MB)`, 1);
+    $('dlDone').hidden = false; $('dlSave').disabled = false; $('dlSave').textContent = tr('💾 Guardar en el teléfono');
+    bg.done(tr('Descarga lista'), r.name);
+  } catch (e) { dlSet(dlError(e), 0); }
+  sub.remove(); bg.stop();
+  DLS.busy = false; $('dlGo').disabled = false; $('dlCancel').hidden = true;
+};
+$('dlCancel').onclick = () => { if (DLS.id) DL.cancel({ id: DLS.id }); };
+$('dlCut').onclick = () => { const f = DLS.file; if (!f) return; $('downloader').hidden = true; loadSource({ uri: 'file://' + f.path, name: f.name, mime: f.mime }); };
+$('dlSave').onclick = async () => {
+  const f = DLS.file; if (!f) return;
+  try { await WA.saveToGallery({ path: f.path, name: f.name, mime: f.mime, folder: 'Descargas' }); $('dlSave').textContent = tr('Guardado ✓'); $('dlSave').disabled = true; }
+  catch (e) { dlSet(tr('No se pudo guardar') + ': ' + (e.message || e)); }
+};
