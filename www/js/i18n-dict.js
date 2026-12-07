@@ -190,5 +190,7 @@ export default [
 ["Descarga cancelada.","Download cancelado.","Download canceled."],["Pega primero el enlace del video.","Cole primeiro o link do vídeo.","Paste the video link first."],
 ["Descargando…","Baixando…","Downloading…"],["Descargando… #","Baixando… #","Downloading… #"],["Descargando el video","Baixando o vídeo","Downloading the video"],["Descargado: #","Baixado: #","Downloaded: #"],["Descargado","Baixado","Downloaded"],["Descarga lista","Download pronto","Download ready"],
 ["No se pudo guardar: #","Não foi possível salvar: #","Couldn't save: #"],
+["Plantillas","Modelos","Templates"],["Agenda","Agenda","Planner"],["Descargar de un enlace","Baixar de um link","Download from a link"],
+["Parte #","Parte #","Part #"],
 ["Tienda Luna","Loja Luna","Luna Shop"],["Guardar","Salvar","Save"]
 ];

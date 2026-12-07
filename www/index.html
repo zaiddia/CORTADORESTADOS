@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b141a">
+<meta name="theme-color" content="#07090d">
 <title>Cortador para Estados</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -47,26 +47,26 @@ button:disabled{opacity:.5;cursor:default}
 </head>
 <body>
 <main>
-  <div class="top"><button type="button" id="proBtn" class="small">⭐ Pro</button><select id="uiLang" data-notr aria-label="Idioma"><option value="es">Español</option><option value="pt">Português</option><option value="en">English</option></select></div>
+  <div class="top"><div class="brand" aria-hidden="true"><svg viewBox="0 0 32 32" width="34" height="34"><defs><linearGradient id="bg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3cf08f"/><stop offset=".55" stop-color="#14c8ff"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs><rect width="32" height="32" rx="10" fill="url(#bg1)"/><circle cx="11" cy="11" r="3.6" fill="none" stroke="#06121a" stroke-width="2.4"/><circle cx="11" cy="21" r="3.6" fill="none" stroke="#06121a" stroke-width="2.4"/><path d="M13.8 13.2 25 22M13.8 18.8 25 10" stroke="#06121a" stroke-width="2.4" stroke-linecap="round"/></svg></div><span class="sp"></span><button type="button" id="proBtn" class="small">⭐ Pro</button><select id="uiLang" data-notr aria-label="Idioma"><option value="es">ES</option><option value="pt">PT</option><option value="en">EN</option></select></div>
   <style>.top{display:flex;gap:8px;justify-content:flex-end}.top select{width:auto;min-height:38px;padding:6px 10px}.top button{background:var(--warn);color:#2a1a00}</style>
   <h1>Cortador para Estados de WhatsApp</h1>
   <p class="muted">Corta, subtitula y mejora tus videos y canciones para los estados. Todo se procesa en tu teléfono.</p>
 
   <section class="card" id="pick">
     <div class="drop" id="drop" role="button" tabindex="0">
-      <div><strong>Elige un video o una canción</strong><br><span class="muted" id="dropHint">MP4, MOV, MP3, M4A, WAV… o arrástralo aquí</span></div>
+      <div><span class="dropIc" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M6.5 9.5 12 4l5.5 5.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></span><strong>Elige un video o una canción</strong><br><span class="muted" id="dropHint">MP4, MOV, MP3, M4A, WAV… o arrástralo aquí</span></div>
     </div>
     <input type="file" id="file" accept="video/*,audio/*">
     <div class="row"><button type="button" class="small" id="batchBtn">📚 Varios videos a la vez<span class="pro">PRO</span></button><input type="file" id="batchFiles" accept="video/*,audio/*" multiple></div>
     <div id="batchBox" class="sub" style="margin-left:0" hidden><b id="batchTitle"></b><div class="bar"><i id="batchBar"></i></div><p class="muted" id="batchMsg" style="margin:6px 0 0"></p><div class="row"><button type="button" class="small" id="batchStop">Detener después de este</button></div></div>
     <div class="row"><button type="button" id="openStatuses" class="primary" style="flex:1" hidden>Ver estados de mis contactos</button></div>
     <div class="tools">
-      <button type="button" data-tool="montage"><b>🎵 Montaje al ritmo</b><span>Fotos y videos cortados al compás</span></button>
-      <button type="button" data-tool="templates"><b>🧩 Plantillas</b><span>Collage, antes y después, top 3, oferta, cumpleaños</span></button>
-      <button type="button" id="openProducts"><b>🛍️ Estado de productos</b><span>Fotos con precio y tu contacto</span></button>
-      <button type="button" id="openDownloader" hidden><b>🔗 Descargar de un enlace</b><span>YouTube, TikTok, Instagram, Facebook y más</span></button>
-      <button type="button" id="openAgenda"><b>📅 Agenda</b><span>Plan de la semana y recordatorios</span></button>
-      <button type="button" id="openProfile"><b>🏪 Mi negocio</b><span>Logo, WhatsApp y colores</span></button>
+      <button type="button" data-tool="montage"><i class="ic" aria-hidden="true">🎵</i><b>Montaje al ritmo</b><span>Fotos y videos cortados al compás</span></button>
+      <button type="button" data-tool="templates"><i class="ic" aria-hidden="true">🧩</i><b>Plantillas</b><span>Collage, antes y después, top 3, oferta, cumpleaños</span></button>
+      <button type="button" id="openProducts"><i class="ic" aria-hidden="true">🛍️</i><b>Estado de productos</b><span>Fotos con precio y tu contacto</span></button>
+      <button type="button" id="openDownloader" hidden><i class="ic" aria-hidden="true">🔗</i><b>Descargar de un enlace</b><span>YouTube, TikTok, Instagram, Facebook y más</span></button>
+      <button type="button" id="openAgenda"><i class="ic" aria-hidden="true">📅</i><b>Agenda</b><span>Plan de la semana y recordatorios</span></button>
+      <button type="button" id="openProfile"><i class="ic" aria-hidden="true">🏪</i><b>Mi negocio</b><span>Logo, WhatsApp y colores</span></button>
     </div>
     <style>.tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:14px}
     .tools button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;border-radius:14px;background:#0b141a;border:1px solid var(--line);padding:12px 14px;min-height:64px}
@@ -539,6 +539,7 @@ button:disabled{opacity:.5;cursor:default}
   </div>
 </div>
 
+<link rel="stylesheet" href="css/theme.css">
 <script src="capacitor.js"></script>
 <script type="module" src="js/app.js"></script>
 </body>
