@@ -85,6 +85,29 @@ public class WhatsAppStatusPlugin extends Plugin {
         handleIncoming(intent);
     }
 
+    private static final String[] ICONS = {"aurora", "whatsapp", "ocean", "violet", "sunset", "rose", "gold"};
+
+    /** Cambia el ícono de la app activando el alias del color elegido. */
+    @PluginMethod
+    public void setIcon(PluginCall call) {
+        String name = call.getString("name", "aurora");
+        boolean ok = false;
+        for (String n : ICONS) if (n.equals(name)) ok = true;
+        if (!ok) { call.reject("color desconocido"); return; }
+        android.content.pm.PackageManager pm = getContext().getPackageManager();
+        String pkg = getContext().getPackageName();
+        try {
+            pm.setComponentEnabledSetting(new android.content.ComponentName(pkg, pkg + ".Icon_" + name),
+                android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED, android.content.pm.PackageManager.DONT_KILL_APP);
+            for (String n : ICONS) if (!n.equals(name))
+                pm.setComponentEnabledSetting(new android.content.ComponentName(pkg, pkg + ".Icon_" + n),
+                    android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, android.content.pm.PackageManager.DONT_KILL_APP);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(e.getMessage());
+        }
+    }
+
     // ---------- archivos de salida ----------
 
     private File outDir() {
@@ -1018,6 +1041,15 @@ public class WhatsAppStatusPlugin extends Plugin {
     }
 
     private void handleIncoming(Intent intent) {
+        if (intent != null && Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null && "cortador".equals(intent.getData().getScheme())) {
+            JSObject r = new JSObject();
+            r.put("action", intent.getData().getHost());
+            r.put("ts", System.currentTimeMillis());
+            intent.setAction(null);
+            pendingShared = r;
+            notifyListeners("sharedFile", r, true);
+            return;
+        }
         if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
         Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
         if (uri == null) {

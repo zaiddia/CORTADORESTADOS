@@ -4,4 +4,13 @@
     <string name="title_activity_main">Cortador Estados</string>
     <string name="package_name">co.cortador.estados</string>
     <string name="custom_url_scheme">co.cortador.estados</string>
+    <string name="sc_cut_short">Cortar</string>
+    <string name="sc_cut_long">Cortar video o canción</string>
+    <string name="sc_dl_short">Descargar</string>
+    <string name="sc_dl_long">Descargar de un enlace</string>
+    <string name="sc_st_short">Estados</string>
+    <string name="sc_st_long">Estados de mis contactos</string>
+    <string name="sc_create_short">Crear</string>
+    <string name="sc_create_long">Crear un estado</string>
+    <string name="widget_name">Accesos rápidos</string>
 </resources>

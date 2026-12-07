@@ -256,3 +256,81 @@ html[data-design=compact] input,html[data-design=compact] select{min-height:40px
 html[data-motion=off] *,html[data-motion=off] *::before,html[data-motion=off] *::after{animation:none!important;transition:none!important}
 @media (prefers-reduced-motion:reduce){.card,.part,.mbox,.modal,.drop .dropIc,.bar>i{animation:none!important}}
 #styleSel{min-width:150px}
+
+/* ---------- barra de navegación inferior ---------- */
+main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+.bnav{position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:18;display:flex;gap:2px;width:min(520px,calc(100% - 20px));
+  padding:6px;border-radius:24px;background:var(--sheetbg);backdrop-filter:saturate(1.6) blur(20px);-webkit-backdrop-filter:saturate(1.6) blur(20px);
+  border:1px solid var(--line2);box-shadow:0 18px 40px -12px rgba(0,0,0,.55);transition:transform .35s var(--ease),opacity .25s}
+.bnav button{flex:1;min-height:54px;padding:4px 2px;border:0;background:transparent;border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--muted);font-size:11.5px;font-weight:700}
+.bnav button svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .25s var(--ease)}
+.bnav button.on{color:var(--ink);background:rgba(var(--glowc),.14)}
+.bnav button.on svg{stroke:var(--accent);transform:translateY(-1px) scale(1.08)}
+.bnav button[data-nav=create] svg{stroke:var(--on-accent);background:var(--grad);border-radius:12px;padding:3px;width:30px;height:30px;box-shadow:var(--glow)}
+.bnav button[data-nav=create] svg rect{stroke:none}
+.sheet.open~.bnav,body.kbd .bnav{transform:translate(-50%,140%);opacity:0;pointer-events:none}
+.createGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.createGrid button{display:flex;flex-direction:column;align-items:flex-start;gap:8px;text-align:left;padding:14px;border-radius:18px;min-height:96px;background:var(--soft);border:1px solid var(--line)}
+.createGrid i{font-style:normal;font-size:24px;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:var(--soft2)}
+.createGrid b{font-size:14.5px;line-height:1.2}
+
+/* ---------- estadísticas ---------- */
+.stats3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.stats3>div{background:var(--soft);border:1px solid var(--line);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:2px}
+.stats3 b{font-size:30px;font-weight:900;line-height:1;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.stats3 span{font-size:12px;color:var(--muted);line-height:1.25}
+.wkbars{display:flex;align-items:flex-end;gap:6px;height:110px;padding:8px 4px 0;border-bottom:1px solid var(--line)}
+.wkbars div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px;font-size:11px;color:var(--muted)}
+.wkbars i{display:block;width:100%;max-width:34px;border-radius:8px 8px 3px 3px;background:var(--grad);min-height:3px;transition:height .5s var(--ease)}
+.wkbars i.zero{background:var(--soft3)}
+.topUse{display:flex;align-items:center;gap:10px;margin-top:6px}
+.topUse span{width:120px;flex:none;color:var(--ink);font-size:13.5px}
+.topUse i{height:10px;border-radius:9px;background:var(--grad);display:block}
+
+/* ---------- temporada ---------- */
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chips button{flex:none;min-height:40px;padding:6px 14px;font-size:14px;border-radius:999px;white-space:nowrap}
+.chips button.on{background:var(--grad);color:var(--on-accent);border-color:transparent}
+#seasonBox{margin-bottom:12px}
+
+/* ---------- editor de cortes ---------- */
+.cePrev{position:relative;border-radius:16px;overflow:hidden;background:#000;max-height:46vh;display:flex;justify-content:center}
+.cePrev video,.cePrev audio{width:100%;max-height:46vh;display:block}
+.ceCap{position:absolute;left:6%;right:6%;bottom:14%;text-align:center;font:900 20px/1.25 Rubik,sans-serif;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.9);pointer-events:none}
+.ceCap em{font-style:normal;color:var(--c1)}
+.ceList{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.ceRow{background:var(--soft);border:1px solid var(--line);border-radius:16px;padding:10px 12px}
+.ceRow.play{border-color:var(--accent)}
+.ceRow .h{display:flex;align-items:center;gap:8px;font-weight:700}
+.ceRow .h .d{margin-left:auto;font-size:13px;color:var(--muted)}
+.ceRow .h .d.warn{color:var(--warn)}
+.ceRow .t{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.ceRow .t>div{display:flex;align-items:center;gap:4px;background:var(--field);border-radius:12px;padding:4px}
+.ceRow .t>div span{flex:1;text-align:center;font-variant-numeric:tabular-nums;font-size:14px}
+.ceRow .t small{display:block;font-size:10.5px;color:var(--muted);text-align:center}
+.ceRow button{min-height:34px;padding:4px 10px;font-size:13px}
+.ceRow .a{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+
+/* ---------- stickers libres ---------- */
+.stkPack{display:flex;gap:8px;overflow-x:auto;padding-bottom:8px;scrollbar-width:none}
+.stkPack button{flex:none;min-height:42px;padding:4px 12px;font-size:20px;border-radius:14px}
+.stkPack button.lbl{font-size:13px;font-weight:900;letter-spacing:.03em}
+.stkStage{position:relative;margin:8px auto 0;border-radius:14px;overflow:hidden;background:#111;touch-action:none;max-height:56vh}
+.stkStage canvas{display:block;width:100%;height:100%}
+#stkLayer{position:absolute;inset:0}
+.stk{position:absolute;transform:translate(-50%,-50%);cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none;outline:2px dashed transparent;outline-offset:4px;border-radius:8px}
+.stk.sel{outline-color:var(--accent)}
+.stk canvas{display:block;pointer-events:none}
+
+/* ---------- privacidad ---------- */
+.privTxt h3{font-size:15px;margin:14px 0 4px}
+.privTxt p,.privTxt li{font-size:14px;color:var(--muted)}
+.privTxt ul{padding-left:18px;margin:4px 0}
+.privTxt b{color:var(--ink)}
+
+/* ---------- alto contraste ---------- */
+html[data-contrast=high]{--muted:#c9d1dc;--line:rgba(255,255,255,.28);--line2:rgba(255,255,255,.4)}
+html[data-contrast=high][data-mode=light]{--muted:#1f2937;--line:rgba(15,23,42,.35);--line2:rgba(15,23,42,.5)}
+html[data-contrast=high] .muted,html[data-contrast=high] small{color:var(--muted)!important}
+html[data-contrast=high] button,html[data-contrast=high] input,html[data-contrast=high] select{border-width:2px}

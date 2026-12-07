@@ -1,6 +1,6 @@
 import { FFmpeg } from '../ffmpeg/index.js';
 import * as A from './analysis.js';
-import { loadASR, transcribe, buildCues, renderLayers } from './layers.js';
+import { loadASR, transcribe, buildCues, renderLayers, drawFree } from './layers.js';
 import { productSlide, contactSlide, groupSlides } from './products.js';
 import { beatTrack, cutGrid } from './beats.js';
 import { MODES, buildVisual, buildAudio } from './creator.js';
@@ -31,7 +31,7 @@ let waApp = store.get('waApp', '');
 const S = {
   src: null, music: null, cover: null,
   env: null, hasAudio: true, analyzed: false, vf: null, vfKey: '', vfBusy: false,
-  words: new Map(),
+  words: new Map(), free: store.get('free', []), manual: null,
   start: 0, end: 0,
   limit: store.get('limit', 60),
   mode: store.get('mode', NATIVE ? 'exact' : 'fast'),
@@ -287,6 +287,7 @@ function quietest(a, b) {
 let planCache = null;
 function planParts() {
   if (!S.src) return [];
+  if (S.manual && S.manual.sig === planSig()) return S.manual.parts.map(p => ({ segs: p.segs.map(x => [...x]), dur: p.dur }));
   const s = S.start, e = S.end, L = segLen();
   if (S.plan === 'quotes') return S.quoteParts && S.quoteKey === quoteKey() ? S.quoteParts : [];
   if (S.plan === 'best') {
@@ -358,7 +359,7 @@ segCtl('planCtl', 'plan', () => { updateUI(); updatePlan(); });
 segCtl('qualCtl', 'quality', updateUI);
 $('bestN').onchange = updatePlan;
 function needsVideoEncode() {
-  return $('frame').value !== 'none' || $('bgMode').value !== 'none' || $('useStickers').checked || $('enhanceImg').checked || $('stabilize').checked || !!$('hook').value || $('cont').checked || $('label').checked || $('captions').checked || $('useLogo').checked || $('useCta').checked || ($('condense').checked && S.plan === 'all');
+  return $('frame').value !== 'none' || $('bgMode').value !== 'none' || $('useStickers').checked || ($('useFree').checked && S.free.length > 0) || $('enhanceImg').checked || $('stabilize').checked || !!$('hook').value || $('cont').checked || $('label').checked || $('captions').checked || $('useLogo').checked || $('useCta').checked || ($('condense').checked && S.plan === 'all');
 }
 function updateUI() {
   $('limitNote').hidden = S.limit !== 90;
@@ -526,7 +527,8 @@ async function layersFor(part, i, n, words, W, H) {
     capStyle: $('capStyle').value, capPos: $('capPos').value,
     transMode: $('transMode').value, translations: S.translations || {},
     stickers: stickersOpt(),
-    texts: hookTexts(part, i, n), watermark: !isPro()
+    texts: hookTexts(part, i, n), watermark: !isPro(),
+    free: $('useFree').checked && S.free.length ? S.free : null
   });
 }
 /** Trayectoria del encuadre en tiempo de la parte: [[t, x0..1 del centro]] */
@@ -1062,6 +1064,7 @@ if (NATIVE) {
   }).catch(() => {});
   let lastShared = '';
   const openShared = r => {
+    if (r && r.action) { runShortcut(r.action); return; }
     if (r && r.url) { openDownloader(r.url); return; }
     if (!r || !r.path || r.path + r.name === lastShared) return; lastShared = r.path + r.name;
     loadSource({ uri: 'file://' + r.path, name: r.name || 'compartido', mime: r.mime });
@@ -1790,7 +1793,7 @@ $('dlSave').onclick = async () => {
 };
 
 // ---------------- configuración y acerca de ----------------
-const APP_VERSION = '5.3';
+const APP_VERSION = '5.4';
 const ACCENT_NAMES = { aurora: 'Aurora', whatsapp: 'Verde WhatsApp', ocean: 'Océano', violet: 'Violeta', sunset: 'Atardecer', rose: 'Rosa', gold: 'Dorado' };
 const UI_DEF = { mode: 'dark', accent: 'aurora', design: 'modern', size: 'md', motion: true };
 let UI = { ...UI_DEF, ...store.get('ui', {}) };
@@ -1837,3 +1840,325 @@ $('aboutShare').onclick = async () => {
 };
 window.addEventListener('langchange', paintSettings);
 applyUI();
+
+// =====================================================================
+// v5.4: navegación inferior, editor de cortes, stickers libres, temporada,
+// estadísticas, respaldo, modo un toque, accesos directos, ícono, privacidad
+// =====================================================================
+
+// ---------------- estadísticas (solo en este teléfono) ----------------
+const STATS_KEY = 'stats';
+function statAdd(k) {
+  const st = store.get(STATS_KEY, { ev: [] });
+  st.ev.push([Date.now(), k]); if (st.ev.length > 800) st.ev = st.ev.slice(-800);
+  store.set(STATS_KEY, st);
+}
+const STAT_NAMES = { cut: 'Cortar', montage: 'Montaje al ritmo', collage: 'Collage animado', beforeafter: 'Antes y después', top3: 'Top 3', offer: 'Oferta del día', birthday: 'Cumpleaños', versus: '¿Este o este?', prod: 'Estado de productos', dl: 'Descargar de un enlace', quick: '⚡ Modo un toque' };
+function dayKey(t) { const d = new Date(t); return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); }
+function renderStats() {
+  const ev = store.get(STATS_KEY, { ev: [] }).ev, now = Date.now(), WK = 7 * 864e5;
+  const pubs = ev.filter(e => e[1] === 'pub').map(e => e[0]);
+  const made = ev.filter(e => e[1] !== 'pub');
+  $('stWeek').textContent = pubs.filter(t => now - t < WK).length;
+  $('stTotal').textContent = made.length;
+  const days = new Set(pubs.map(dayKey)); let streak = 0, d = new Date();
+  if (!days.has(dayKey(d))) d.setDate(d.getDate() - 1);
+  while (days.has(dayKey(d))) { streak++; d.setDate(d.getDate() - 1); }
+  $('stStreak').textContent = streak;
+  const weeks = [...Array(8)].map((_, i) => pubs.filter(t => now - t >= (7 - i) * WK && now - t < (8 - i) * WK).length);
+  const mx = Math.max(1, ...weeks);
+  $('stBars').innerHTML = weeks.map((n, i) => `<div><span>${n || ''}</span><i class="${n ? '' : 'zero'}" style="height:${Math.max(3, n / mx * 80)}%"></i><span>${i === 7 ? tr('Hoy') : '-' + (7 - i) + tr(' sem')}</span></div>`).join('');
+  const cnt = {}; made.forEach(e => { cnt[e[1]] = (cnt[e[1]] || 0) + 1; });
+  const top = Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 5), tm = top.length ? top[0][1] : 1;
+  $('stTop').innerHTML = top.length ? top.map(([k, n]) => `<div class="topUse"><span>${esc(tr(STAT_NAMES[k] || k))}</span><i style="width:${Math.max(6, n / tm * 100)}%"></i><b>${n}</b></div>`).join('')
+    : esc(tr('Todavía no hay datos. Crea y publica tus primeros estados.'));
+}
+{ // registrar uso
+  const _pub = publishOne; publishOne = async (...a) => { const r = await _pub(...a); statAdd('pub'); return r; };
+  const _run = runCut; runCut = async (...a) => { const ok = await _run(...a); if (ok) statAdd(S.quickRun ? 'quick' : 'cut'); return ok; };
+  const watch = (id, key) => { const el = $(id); let last = ''; new MutationObserver(() => { const t = el.textContent; if (t !== last && /^(Listo|Pronto|Done)\b/.test(t)) statAdd(typeof key === 'function' ? key() : key); last = t; }).observe(el, { childList: true, characterData: true, subtree: true }); };
+  watch('crStatus', () => CR.mode); watch('prodStatus', 'prod');
+  watch('dlMsg', 'dl');
+}
+$('go').onclick = () => runCut();
+
+// ---------------- barra inferior ----------------
+const PANES = ['products', 'creator', 'agenda', 'profile', 'statuses', 'downloader', 'statsCard'];
+function navMark(k) { document.querySelectorAll('#bnav [data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === k)); }
+function goHome() {
+  PANES.forEach(id => { $(id).hidden = true; });
+  $('setup').hidden = !S.src; $('pick').hidden = !!S.src;
+  if (S.job && S.job.parts && S.job.parts.length) $('results').hidden = false;
+  renderHistory(); window.scrollTo({ top: 0, behavior: 'smooth' }); navMark('home');
+}
+$('bnav').onclick = e => {
+  const b = e.target.closest('[data-nav]'); if (!b) return;
+  const k = b.dataset.nav;
+  if (k === 'home') return goHome();
+  if (k === 'create') { $('createModal').hidden = false; return; }
+  if (k === 'settings') { $('setBtn').click(); return; }
+  if (k === 'status') {
+    if (!NATIVE) { toast(tr('Ver estados de tus contactos funciona en la app de Android.')); return; }
+    navMark('status'); openStatuses(); return;
+  }
+  if (k === 'hist') {
+    PANES.forEach(id => { $(id).hidden = true; });
+    renderStats(); renderHistory(); $('statsCard').hidden = false; navMark('hist');
+    $('statsCard').scrollIntoView({ behavior: 'smooth' });
+  }
+};
+$('createClose').onclick = () => { $('createModal').hidden = true; };
+$('createModal').onclick = e => { if (e.target === $('createModal')) $('createModal').hidden = true; };
+$('createGrid').onclick = e => {
+  const b = e.target.closest('[data-c]'); if (!b) return;
+  $('createModal').hidden = true; navMark('home');
+  const c = b.dataset.c;
+  if (c === 'cut') { goHome(); if (S.src) $('reset').click(); $('drop').click(); }
+  else if (c === 'montage') openCreator('montage');
+  else if (c === 'templates') openCreator($('crMode').value === 'montage' ? 'collage' : $('crMode').value);
+  else if (c === 'season') { openCreator('collage'); $('seasonBox').scrollIntoView({ behavior: 'smooth' }); }
+  else if (c === 'products') $('openProducts').click();
+  else if (c === 'download') openDownloader();
+  else if (c === 'agenda') openAgenda();
+};
+if (DL) DL.available().then(r => { if (r.available) document.querySelectorAll('.nativeDl').forEach(x => { x.hidden = false; }); }).catch(() => {});
+// ocultar la barra cuando el teclado está abierto
+document.addEventListener('focusin', e => { if (e.target.matches('input[type=text],input:not([type]),input[type=url],input[type=tel],textarea')) document.body.classList.add('kbd'); });
+document.addEventListener('focusout', () => document.body.classList.remove('kbd'));
+
+// ---------------- editor de cortes ----------------
+function planSig() { return [S.src && S.src.name, S.plan, S.start.toFixed(2), S.end.toFixed(2), S.limit, $('condense').checked, $('smart').checked, $('bestN').value].join('|'); }
+const CE = { parts: [], playing: -1, media: null, words: null, raf: 0 };
+function ceRender() {
+  const L = segLen();
+  $('ceList').innerHTML = CE.parts.map((p, i) => {
+    const one = p.segs.length === 1, [a, b] = p.segs[0], last = p.segs[p.segs.length - 1][1];
+    const over = p.dur > L + 0.05;
+    return `<div class="ceRow${CE.playing === i ? ' play' : ''}" data-i="${i}">
+      <div class="h"><button type="button" data-a="play" aria-label="${esc(tr('Reproducir'))}">${CE.playing === i ? '⏸' : '▶'}</button>${esc(tr('Parte #').replace('#', i + 1))}<span class="d${over ? ' warn' : ''}">${fmt1(p.dur)} s${over ? ' · ' + esc(tr('excede')) : ''}</span></div>
+      ${one ? `<div class="t"><div><button type="button" data-a="s-">−</button><span>${fmt1(a)}<small>${esc(tr('Inicio'))}</small></span><button type="button" data-a="s+">+</button></div>
+      <div><button type="button" data-a="e-">−</button><span>${fmt1(b)}<small>${esc(tr('Final'))}</small></span><button type="button" data-a="e+">+</button></div></div>`
+      : `<p class="muted" style="margin:6px 0 0">${esc(tr('Esta parte junta varios tramos (sin silencios).'))} ${fmt1(a)}–${fmt1(last)}</p>`}
+      <div class="a">${one ? `<button type="button" data-a="split">✂️ ${esc(tr('Dividir'))}</button>` : ''}${i < CE.parts.length - 1 ? `<button type="button" data-a="join">🔗 ${esc(tr('Unir con la siguiente'))}</button>` : ''}${CE.parts.length > 1 ? `<button type="button" data-a="del">🗑️ ${esc(tr('Quitar'))}</button>` : ''}</div>
+    </div>`;
+  }).join('');
+}
+function ceFix(i) { const p = CE.parts[i]; p.dur = p.segs.reduce((s, [a, b]) => s + b - a, 0); }
+$('ceList').onclick = e => {
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  const i = +b.closest('[data-i]').dataset.i, p = CE.parts[i], a = b.dataset.a, step = 0.5;
+  const prevEnd = i > 0 ? CE.parts[i - 1].segs[CE.parts[i - 1].segs.length - 1][1] : 0;
+  const nextStart = i < CE.parts.length - 1 ? CE.parts[i + 1].segs[0][0] : S.src.duration;
+  if (a === 'play') return cePlay(i);
+  if (a === 's-') p.segs[0][0] = Math.max(prevEnd, p.segs[0][0] - step);
+  if (a === 's+') p.segs[0][0] = Math.min(p.segs[0][1] - 1, p.segs[0][0] + step);
+  if (a === 'e-') p.segs[0][1] = Math.max(p.segs[0][0] + 1, p.segs[0][1] - step);
+  if (a === 'e+') p.segs[0][1] = Math.min(nextStart, p.segs[0][1] + step);
+  if (a === 'split') { const [s0, e0] = p.segs[0], m = (s0 + e0) / 2; CE.parts.splice(i, 1, { segs: [[s0, m]], dur: 0 }, { segs: [[m, e0]], dur: 0 }); ceFix(i + 1); }
+  if (a === 'join') { const q = CE.parts[i + 1]; const ls = p.segs[p.segs.length - 1]; if (q.segs[0][0] - ls[1] < 0.05) { ls[1] = q.segs[0][1]; p.segs.push(...q.segs.slice(1)); } else p.segs.push(...q.segs); CE.parts.splice(i + 1, 1); }
+  if (a === 'del') CE.parts.splice(i, 1);
+  if (CE.parts[i]) ceFix(i);
+  ceStop(); ceRender();
+};
+function ceStop() { if (CE.media) CE.media.pause(); cancelAnimationFrame(CE.raf); CE.playing = -1; $('ceCap').textContent = ''; }
+function cePlay(i) {
+  if (CE.playing === i) { ceStop(); ceRender(); return; }
+  ceStop(); CE.playing = i; ceRender();
+  const m = CE.media, p = CE.parts[i]; let k = 0;
+  m.currentTime = p.segs[0][0]; m.play().catch(() => {});
+  const tick = () => {
+    if (CE.playing !== i) return;
+    const t = m.currentTime, seg = p.segs[k];
+    if (t >= seg[1] - 0.03) { k++; if (k >= p.segs.length) { ceStop(); ceRender(); return; } m.currentTime = p.segs[k][0]; }
+    if (CE.words) {
+      const near = CE.words.filter(w => w.s >= t - 1.6 && w.s <= t + 0.25).slice(-7);
+      $('ceCap').innerHTML = near.map(w => (t >= w.s && t < (w.e || w.s + 0.4)) ? `<em>${esc(w.w || w.text || '')}</em>` : esc(w.w || w.text || '')).join(' ');
+    }
+    CE.raf = requestAnimationFrame(tick);
+  };
+  CE.raf = requestAnimationFrame(tick);
+}
+$('cutEdBtn').onclick = () => {
+  if (!S.src) return;
+  if (S.plan === 'quotes' && !(S.quoteParts && S.quoteKey === quoteKey())) { toast(tr('Primero toca «Cortar» para que la app elija las frases; luego podrás ajustarlas.')); return; }
+  const parts = planParts(); if (!parts.length) { toast(tr('El tramo elegido está vacío.')); return; }
+  CE.parts = parts.map(p => ({ segs: p.segs.map(x => [...x]), dur: p.dur }));
+  const src = $('preview').firstElementChild; CE.media = src ? src.cloneNode() : null;
+  if (CE.media) { CE.media.removeAttribute('controls'); CE.media.muted = false; CE.media.playsInline = true; $('ceStage').replaceChildren(CE.media); }
+  CE.words = null; $('ceWords').hidden = !$('captions').checked || !S.hasAudio; $('ceMsg').textContent = '';
+  ceRender(); $('cutEd').hidden = false;
+};
+$('ceWords').onclick = async () => {
+  if (S.busy) return; $('ceWords').disabled = true;
+  try {
+    $('ceMsg').textContent = tr('Escuchando el audio…');
+    await getFF(); const inp = await mountInputs();
+    const all = await ensureWords([{ segs: [[S.start, S.end]], dur: S.end - S.start }], inp);
+    CE.words = all.map(w => ({ s: w.s ?? w.start, e: w.e ?? w.end, w: (w.w ?? w.text ?? w.word ?? '').trim() }));
+    $('ceMsg').textContent = tr('Listo: toca ▶ en una parte.'); $('prog').hidden = true;
+  } catch (e) { $('ceMsg').textContent = String(e.message || e).slice(0, 120); }
+  $('ceWords').disabled = false;
+};
+$('ceSave').onclick = () => { ceStop(); S.manual = { sig: planSig(), parts: CE.parts.map(p => ({ segs: p.segs.map(x => [...x]), dur: p.dur })) }; $('cutEd').hidden = true; updatePlan(); };
+$('ceReset').onclick = () => { ceStop(); S.manual = null; $('cutEd').hidden = true; updatePlan(); };
+$('ceClose').onclick = () => { ceStop(); $('cutEd').hidden = true; };
+{ const _up = updatePlan; updatePlan = (...a) => { const r = _up(...a); $('cutEdNote').textContent = S.manual && S.manual.sig === planSig() ? tr('Cortes ajustados a mano') : ''; return r; }; }
+
+// ---------------- stickers libres ----------------
+const FREE_PACK = [['emo', '🔥'], ['emo', '❤️'], ['emo', '😍'], ['emo', '😂'], ['emo', '👉'], ['emo', '👇'], ['emo', '⭐'], ['emo', '✅'], ['emo', '🎉'], ['emo', '💯'], ['emo', '🛒'], ['emo', '📦'], ['emo', '🎁'], ['emo', '😱'],
+  ['lbl', 'NUEVO'], ['lbl', 'OFERTA'], ['lbl', 'AGOTADO'], ['lbl', '-20%'], ['lbl', '2x1'], ['lbl', 'ENVÍO GRATIS'], ['lbl', 'Escríbeme'], ['lbl', 'Últimas unidades']];
+const STK = { sel: -1, W: 0, H: 0 };
+$('stkPack').innerHTML = FREE_PACK.map(([k, t], i) => `<button type="button" class="${k === 'lbl' ? 'lbl' : ''}" data-p="${i}">${esc(t)}</button>`).join('');
+$('useFree').onchange = () => { $('freeBox').hidden = !$('useFree').checked; if ($('useFree').checked && !S.free.length) openStk(); updateUI(); updatePlan(); };
+$('freeEdit').onclick = () => openStk();
+function freeCount() { $('freeCount').textContent = S.free.length ? tr('# stickers').replace('#', S.free.length) : ''; }
+function stkSizes() {
+  const [W, H] = S.src ? outDims() : [720, 1280];
+  const maxW = Math.min($('stkModal').querySelector('.mbox').clientWidth - 32, 420), maxH = window.innerHeight * 0.5;
+  const sc = Math.min(maxW / W, maxH / H); STK.W = Math.round(W * sc); STK.H = Math.round(H * sc); STK.ow = W; STK.oh = H;
+  const st = $('stkStage'); st.style.width = STK.W + 'px'; st.style.height = STK.H + 'px';
+  const c = $('stkBg'); c.width = STK.W; c.height = STK.H; const g = c.getContext('2d');
+  g.fillStyle = '#16181d'; g.fillRect(0, 0, STK.W, STK.H);
+  const m = $('preview').firstElementChild;
+  if (m && m.videoWidth) { const r = Math.min(STK.W / m.videoWidth, STK.H / m.videoHeight), w = m.videoWidth * r, h = m.videoHeight * r; try { g.drawImage(m, (STK.W - w) / 2, (STK.H - h) / 2, w, h); } catch {} }
+  else if (S.cover) { /* portada de canción: se ve en el resultado */ }
+}
+function stkPaint() {
+  $('stkLayer').innerHTML = '';
+  S.free.forEach((f, i) => {
+    const el = document.createElement('div'); el.className = 'stk' + (i === STK.sel ? ' sel' : ''); el.dataset.i = i;
+    // se dibuja a tamaño real de salida (u = lado corto / 720) y se muestra reducido
+    const k = STK.W / STK.ow, u = Math.min(STK.ow, STK.oh) / 720, sc = (f.s || 1) * u, c = document.createElement('canvas');
+    let cw, ch;
+    if (f.k === 'lbl') { const g0 = c.getContext('2d'); g0.font = `900 ${44 * sc}px Rubik, sans-serif`; cw = Math.ceil(g0.measureText(tr(f.t)).width + 90 * sc); ch = Math.ceil(120 * sc); }
+    else { cw = ch = Math.ceil(150 * sc); }
+    c.width = cw; c.height = ch;
+    // drawFree usa u del lienzo: se compensa para conservar el tamaño real
+    drawFree(c.getContext('2d'), cw, ch, { ...f, x: 0.5, y: 0.5, s: (f.s || 1) * u * 720 / Math.min(cw, ch) }, profile().accent);
+    c.style.width = cw * k + 'px'; c.style.height = ch * k + 'px';
+    el.appendChild(c); el.style.left = f.x * 100 + '%'; el.style.top = f.y * 100 + '%';
+    $('stkLayer').appendChild(el);
+  });
+  $('stkSize').value = STK.sel >= 0 ? S.free[STK.sel].s : 1; $('stkDel').disabled = STK.sel < 0;
+  freeCount();
+}
+function openStk() { $('stkModal').hidden = false; requestAnimationFrame(() => { stkSizes(); stkPaint(); }); }
+$('stkPack').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; const [k, t] = FREE_PACK[+b.dataset.p]; S.free.push({ k, t, x: 0.5, y: 0.35 + Math.random() * 0.2, s: k === 'lbl' ? 1 : 1.2 }); STK.sel = S.free.length - 1; stkPaint(); };
+$('stkLayer').addEventListener('pointerdown', e => {
+  const el = e.target.closest('.stk'); if (!el) { STK.sel = -1; stkPaint(); return; }
+  const i = +el.dataset.i; STK.sel = i; const r = $('stkStage').getBoundingClientRect();
+  el.setPointerCapture(e.pointerId); document.querySelectorAll('.stk').forEach(x => x.classList.toggle('sel', x === el)); $('stkSize').value = S.free[i].s; $('stkDel').disabled = false;
+  const move = ev => { S.free[i].x = Math.min(0.98, Math.max(0.02, (ev.clientX - r.left) / r.width)); S.free[i].y = Math.min(0.98, Math.max(0.02, (ev.clientY - r.top) / r.height)); el.style.left = S.free[i].x * 100 + '%'; el.style.top = S.free[i].y * 100 + '%'; };
+  const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); store.set('free', S.free); };
+  el.addEventListener('pointermove', move); el.addEventListener('pointerup', up);
+});
+$('stkSize').oninput = () => { if (STK.sel < 0) return; S.free[STK.sel].s = +$('stkSize').value; stkPaint(); };
+$('stkDel').onclick = () => { if (STK.sel < 0) return; S.free.splice(STK.sel, 1); STK.sel = -1; stkPaint(); };
+$('stkClear').onclick = () => { S.free = []; STK.sel = -1; stkPaint(); };
+$('stkOk').onclick = () => { store.set('free', S.free); $('stkModal').hidden = true; if (!S.free.length) { $('useFree').checked = false; $('freeBox').hidden = true; } freeCount(); updateUI(); updatePlan(); };
+freeCount();
+
+// ---------------- plantillas de temporada ----------------
+const SEASONS = [
+  { id: 'navidad', ico: '🎄', name: 'Navidad', mode: 'collage', text: '¡Feliz Navidad!', music: 'navidena' },
+  { id: 'anonuevo', ico: '🎆', name: 'Año Nuevo', mode: 'collage', text: '¡Feliz Año Nuevo!', music: 'electronica' },
+  { id: 'blackfriday', ico: '🖤', name: 'Black Friday', mode: 'offer', text: 'BLACK FRIDAY', count: 'Solo este fin de semana', badge: '-20%', music: 'urbana' },
+  { id: 'madre', ico: '💐', name: 'Día de la Madre', mode: 'collage', text: '¡Feliz Día, Mamá!', music: 'romantica' },
+  { id: 'padre', ico: '👔', name: 'Día del Padre', mode: 'collage', text: '¡Feliz Día, Papá!', music: 'relajada' },
+  { id: 'amor', ico: '💕', name: 'Amor y Amistad', mode: 'collage', text: 'Feliz Amor y Amistad', music: 'romantica' },
+  { id: 'halloween', ico: '🎃', name: 'Halloween', mode: 'versus', text: '¿Truco o dulce?', music: 'electronica' },
+  { id: 'regreso', ico: '🎒', name: 'Regreso a clases', mode: 'offer', text: 'Regreso a clases', count: 'Solo hoy', badge: 'NUEVO', music: 'alegre' }
+];
+$('seasons').innerHTML = SEASONS.map(x => `<button type="button" data-s="${x.id}">${x.ico} ${esc(x.name)}</button>`).join('');
+$('seasons').onclick = async e => {
+  const b = e.target.closest('[data-s]'); if (!b) return;
+  const x = SEASONS.find(y => y.id === b.dataset.s);
+  $('seasons').querySelectorAll('button').forEach(y => y.classList.toggle('on', y === b));
+  CR.mode = x.mode; $('crMode').value = x.mode; $('crModeBox').hidden = false; crUI();
+  $('crText').value = tr(x.text);
+  if (x.count) $('crCount').value = tr(x.count);
+  if (x.badge != null) $('crBadge').value = x.badge;
+  try {
+    $('crSongName').textContent = tr('Componiendo…');
+    const M = await import('./musicgen.js');
+    const r = await M.generateTrack(x.music, Math.max(20, +$('crDur').value + 5), Date.now());
+    CR.song = { file: new File([r.blob], `musica-${x.id}.wav`, { type: 'audio/wav' }), name: `${tr('Música')} · ${tr(x.name)}` };
+    $('crSongName').textContent = CR.song.name; $('crChorus').checked = false;
+  } catch (err) { $('crSongName').textContent = ''; }
+};
+
+// ---------------- modo un toque ----------------
+$('quickMode').checked = store.get('quick', false);
+$('quickMode').onchange = () => store.set('quick', $('quickMode').checked);
+{
+  const _load = loadSource;
+  loadSource = async (...a) => {
+    const r = await _load(...a);
+    if (!$('quickMode').checked || !S.src) return r;
+    S.manual = null;
+    if (S.src.kind === 'video') { if (S.hasAudio && isPro()) $('enhance').checked = true; $('smart').checked = true; }
+    updateUI(); updatePlan();
+    toast(tr('⚡ Modo un toque: preparando tus estados…'));
+    S.quickRun = true;
+    try { if (S.analyzing) await S.analyzing; const ok = await runCut(); if (ok && S.job && S.job.parts.length) setTimeout(() => $('queueBtn').hidden ? publishOne(0).catch(() => {}) : $('queueBtn').click(), 400); }
+    finally { S.quickRun = false; }
+    return r;
+  };
+}
+
+// ---------------- copia de seguridad ----------------
+$('bkExport').onclick = async () => {
+  const data = { app: 'cortador-estados', v: APP_VERSION, date: new Date().toISOString(), data: {} };
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k === 'hist' || k.startsWith('hist')) continue; data.data[k] = localStorage.getItem(k); }
+  const name = `cortador-respaldo-${new Date().toISOString().slice(0, 10)}.json`;
+  const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
+  try {
+    if (NATIVE) {
+      const path = await writeNative(blob, 'respaldo', name);
+      await WA.shareFiles({ paths: [path], mime: 'application/json', chooser: true });
+    } else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); }
+    $('bkMsg').textContent = tr('Copia creada: #').replace('#', name);
+  } catch (e) { $('bkMsg').textContent = String(e.message || e); }
+};
+$('bkImport').onclick = () => $('bkFile').click();
+$('bkFile').onchange = async () => {
+  const f = $('bkFile').files[0]; $('bkFile').value = ''; if (!f) return;
+  try {
+    const j = JSON.parse(await f.text());
+    if (!j || j.app !== 'cortador-estados' || !j.data) throw new Error(tr('Este archivo no es una copia de la app.'));
+    for (const [k, v] of Object.entries(j.data)) if (typeof v === 'string') localStorage.setItem(k, v);
+    $('bkMsg').textContent = tr('Copia restaurada. Reiniciando…'); setTimeout(() => location.reload(), 900);
+  } catch (e) { $('bkMsg').textContent = String(e.message || e); }
+};
+$('setWipe').onclick = () => {
+  $('setWipe').textContent = $('setWipe').dataset.sure ? tr('Borrando…') : tr('¿Seguro? Toca otra vez para borrar');
+  if (!$('setWipe').dataset.sure) { $('setWipe').dataset.sure = '1'; setTimeout(() => { delete $('setWipe').dataset.sure; $('setWipe').textContent = tr('Borrar todos mis datos'); }, 4000); return; }
+  try { localStorage.clear(); } catch {}
+  if (NATIVE) WA.deletePath({ path: 'history' }).catch(() => {});
+  location.reload();
+};
+
+// ---------------- privacidad, estadísticas y contraste en ajustes ----------------
+$('setPriv').onclick = () => { $('setModal').hidden = true; $('privModal').hidden = false; };
+$('privClose').onclick = () => { $('privModal').hidden = true; };
+$('setStats').onclick = () => { $('setModal').hidden = true; document.querySelector('#bnav [data-nav=hist]').click(); };
+$('setContrast').checked = !!UI.contrast;
+$('setContrast').onchange = () => { saveUI({ contrast: $('setContrast').checked }); };
+{ const _apply = applyUI; applyUI = () => { _apply(); if (UI.contrast) document.documentElement.dataset.contrast = 'high'; else delete document.documentElement.dataset.contrast; $('setContrast').checked = !!UI.contrast; }; applyUI(); }
+
+// ---------------- ícono según el color ----------------
+$('setIcon').onclick = async () => {
+  try { await WA.setIcon({ name: UI.accent || 'aurora' }); toast(tr('Ícono cambiado.')); }
+  catch (e) { toast(String(e.message || e)); }
+};
+
+// ---------------- accesos directos y widget ----------------
+function runShortcut(a) {
+  if (!a) return;
+  $('createModal').hidden = true; $('setModal').hidden = true;
+  if (a === 'cut') { goHome(); if (S.src) $('reset').click(); setTimeout(() => $('drop').click(), 300); }
+  else if (a === 'download') openDownloader();
+  else if (a === 'statuses') openStatuses();
+  else if (a === 'products') $('openProducts').click();
+  else if (a === 'create') $('createModal').hidden = false;
+}

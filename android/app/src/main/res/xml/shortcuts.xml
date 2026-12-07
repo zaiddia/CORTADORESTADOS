@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="cut" android:enabled="true" android:icon="@mipmap/ic_launcher_aurora"
+        android:shortcutShortLabel="@string/sc_cut_short" android:shortcutLongLabel="@string/sc_cut_long">
+        <intent android:action="android.intent.action.VIEW" android:data="cortador://cut"
+            android:targetPackage="co.cortador.estados" android:targetClass="co.cortador.estados.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="create" android:enabled="true" android:icon="@mipmap/ic_launcher_violet"
+        android:shortcutShortLabel="@string/sc_create_short" android:shortcutLongLabel="@string/sc_create_long">
+        <intent android:action="android.intent.action.VIEW" android:data="cortador://create"
+            android:targetPackage="co.cortador.estados" android:targetClass="co.cortador.estados.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="download" android:enabled="true" android:icon="@mipmap/ic_launcher_ocean"
+        android:shortcutShortLabel="@string/sc_dl_short" android:shortcutLongLabel="@string/sc_dl_long">
+        <intent android:action="android.intent.action.VIEW" android:data="cortador://download"
+            android:targetPackage="co.cortador.estados" android:targetClass="co.cortador.estados.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="statuses" android:enabled="true" android:icon="@mipmap/ic_launcher_whatsapp"
+        android:shortcutShortLabel="@string/sc_st_short" android:shortcutLongLabel="@string/sc_st_long">
+        <intent android:action="android.intent.action.VIEW" android:data="cortador://statuses"
+            android:targetPackage="co.cortador.estados" android:targetClass="co.cortador.estados.MainActivity" />
+    </shortcut>
+</shortcuts>

@@ -238,6 +238,7 @@ function drawState(g, W, H, st, o) {
     g.fillStyle = 'rgba(0,0,0,.55)'; rr(g, x, y, bw, bh, bh / 2); g.fill();
     g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(o.label, x + bw / 2, y + bh / 2 + 2 * u);
   }
+  if (o.free) for (const f of o.free) drawFree(g, W, H, f, o.accent);
   drawStickers(g, W, H, st, o, u);
   drawTexts(g, W, H, st.t, o, u);
   if (st.cue) drawCaption(g, W, H, st, o, u);
@@ -263,7 +264,7 @@ export async function renderLayers(opts) {
   const logo = await getLogo(opts.logo);
   const sk = opts.stickers || {}, hasSk = !!(sk.price || sk.countdown || sk.badge || sk.qr);
   const pulse = !!(sk.price || sk.countdown || sk.badge);
-  if (!logo && !opts.label && !(opts.cues && opts.cues.length) && !opts.cta && !hasSk && !(opts.texts && opts.texts.length) && !opts.confetti && !opts.watermark) return [];
+  if (!logo && !opts.label && !(opts.cues && opts.cues.length) && !opts.cta && !hasSk && !(opts.texts && opts.texts.length) && !opts.confetti && !opts.watermark && !(opts.free && opts.free.length)) return [];
   try { await document.fonts.load(`900 54px Rubik`); await document.fonts.load(`700 40px Rubik`); } catch {}
   const ctaStart = opts.cta ? Math.max(0, dur - (opts.ctaSecs || 3)) : Infinity;
   const b = new Set([0, dur]);
@@ -291,7 +292,7 @@ export async function renderLayers(opts) {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
   const o = { logo, logoPos: opts.logoPos || 'tl', label: opts.label, cta: opts.cta, accent: opts.accent, captionY: opts.captionY,
-    capStyle: opts.capStyle, capPos: opts.capPos, transMode: opts.transMode, translations: opts.translations, stickers: sk, texts: opts.texts, watermark: opts.watermark };
+    capStyle: opts.capStyle, capPos: opts.capPos, transMode: opts.transMode, translations: opts.translations, stickers: sk, texts: opts.texts, watermark: opts.watermark, free: opts.free };
   const out = [];
   for (const sp of spans) {
     drawState(g, W, H, sp.st, o);
@@ -299,4 +300,25 @@ export async function renderLayers(opts) {
     out.push({ s: sp.s, e: sp.e, png: new Uint8Array(await blob.arrayBuffer()) });
   }
   return out;
+}
+
+/** Sticker libre: emoji o etiqueta, en posición relativa (x, y de 0 a 1) y escala s. */
+export function drawFree(g, W, H, f, accent) {
+  const u = Math.min(W, H) / 720, sc = (f.s || 1) * u;
+  const x = f.x * W, y = f.y * H;
+  g.save(); g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (f.k === 'lbl') {
+    const txt = tr(f.t);
+    g.font = `900 ${44 * sc}px Rubik, sans-serif`;
+    const tw = g.measureText(txt).width, bw = tw + 50 * sc, bh = 78 * sc;
+    g.translate(x, y); g.rotate(-0.06);
+    g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 14 * sc; g.shadowOffsetY = 4 * sc;
+    g.fillStyle = f.c || accent || '#25d366'; rr(g, -bw / 2, -bh / 2, bw, bh, 18 * sc); g.fill();
+    g.shadowColor = 'transparent'; g.fillStyle = '#fff'; g.fillText(txt, 0, 3 * sc);
+  } else {
+    g.font = `${110 * sc}px "Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif`;
+    g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 12 * sc;
+    g.fillText(f.t, x, y);
+  }
+  g.restore();
 }

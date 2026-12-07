@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
-<script>(function(){try{var u=JSON.parse(localStorage.getItem('ui')||'{}'),h=document.documentElement,m=u.mode||'dark';if(m==='auto')m=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';h.dataset.mode=m;if(u.accent&&u.accent!=='aurora')h.dataset.accent=u.accent;if(u.design&&u.design!=='modern')h.dataset.design=u.design;if(u.size==='lg')h.dataset.size='lg';if(u.motion===false)h.dataset.motion='off'}catch(e){}})()</script>
+<script>(function(){try{var u=JSON.parse(localStorage.getItem('ui')||'{}'),h=document.documentElement,m=u.mode||'dark';if(m==='auto')m=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';h.dataset.mode=m;if(u.accent&&u.accent!=='aurora')h.dataset.accent=u.accent;if(u.design&&u.design!=='modern')h.dataset.design=u.design;if(u.size==='lg')h.dataset.size='lg';if(u.motion===false)h.dataset.motion='off';if(u.contrast)h.dataset.contrast='high'}catch(e){}})()</script>
 <style>
 @font-face{font-family:Rubik;font-weight:500;src:url(fonts/rubik-latin-500-normal.woff2) format('woff2')}
 @font-face{font-family:Rubik;font-weight:700;src:url(fonts/rubik-latin-700-normal.woff2) format('woff2')}
@@ -58,6 +58,7 @@ button:disabled{opacity:.5;cursor:default}
       <div><span class="dropIc" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M6.5 9.5 12 4l5.5 5.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></span><strong>Elige un video o una canción</strong><br><span class="muted" id="dropHint">MP4, MOV, MP3, M4A, WAV… o arrástralo aquí</span></div>
     </div>
     <input type="file" id="file" accept="video/*,audio/*">
+    <label class="chk" id="quickRow"><input type="checkbox" id="quickMode"><span>⚡ Modo un toque<small>Eliges el archivo y la app corta, mejora y te deja lista la publicación, sin pasar por las opciones.</small></span></label>
     <div class="row"><button type="button" class="small" id="batchBtn">📚 Varios videos a la vez<span class="pro">PRO</span></button><input type="file" id="batchFiles" accept="video/*,audio/*" multiple></div>
     <div id="batchBox" class="sub" style="margin-left:0" hidden><b id="batchTitle"></b><div class="bar"><i id="batchBar"></i></div><p class="muted" id="batchMsg" style="margin:6px 0 0"></p><div class="row"><button type="button" class="small" id="batchStop">Detener después de este</button></div></div>
     <div class="row"><button type="button" id="openStatuses" class="primary" style="flex:1" hidden>Ver estados de mis contactos</button></div>
@@ -137,6 +138,7 @@ button:disabled{opacity:.5;cursor:default}
     <div class="row"><button type="button" class="small" id="chorusBtn">♪ Buscar el coro</button><button type="button" class="small" id="fullBtn">Todo el archivo</button></div>
     <p class="toast" id="toast"></p>
     <p class="muted" id="plan"></p>
+    <div class="row" style="margin-top:6px"><button type="button" class="small" id="cutEdBtn">✏️ Ajustar cortes</button><span class="muted" id="cutEdNote"></span></div>
 
     <details class="opts" open>
       <summary>Opciones</summary>
@@ -237,6 +239,8 @@ button:disabled{opacity:.5;cursor:default}
         <label class="chk"><input type="checkbox" id="useLogo"><span>Poner mi logo<span class="pro">PRO</span><small id="logoHint">Configúralo en «Mi negocio».</small></span></label>
         <label class="chk"><input type="checkbox" id="useCta"><span>Mensaje final de contacto<span class="pro">PRO</span><small>Los últimos 3 segundos muestran tu mensaje y número.</small></span></label>
         <div class="sub" id="ctaBox" hidden><label for="ctaWhere">Dónde</label><select id="ctaWhere"><option value="last">Solo en la última parte</option><option value="all">En todas las partes</option></select></div>
+        <label class="chk"><input type="checkbox" id="useFree"><span>Stickers libres<small>Emojis y etiquetas donde tú quieras, del tamaño que quieras.</small></span></label>
+        <div class="sub" id="freeBox" hidden><div class="row" style="margin-top:0"><button type="button" class="small" id="freeEdit">🎯 Colocar stickers</button><span class="muted" id="freeCount"></span></div></div>
         <label class="chk"><input type="checkbox" id="useStickers"><span>Stickers de venta<span class="pro">PRO</span><small>Precio, cuenta regresiva, insignia y código QR a tu WhatsApp.</small></span></label>
         <div class="sub" id="stickerBox" hidden>
           <div class="grid">
@@ -332,6 +336,7 @@ button:disabled{opacity:.5;cursor:default}
 
   <section class="card" id="creator" hidden>
     <h2 id="crTitle">Montaje al ritmo</h2>
+    <div id="seasonBox"><label>Plantillas de temporada</label><div class="chips" id="seasons"></div></div>
     <div id="crModeBox"><label for="crMode">Plantilla</label>
       <select id="crMode"><option value="collage">Collage animado</option><option value="beforeafter">Antes y después</option><option value="top3">Top 3</option><option value="offer">Oferta del día</option><option value="birthday">Cumpleaños</option><option value="versus">¿Este o este?</option></select></div>
     <p class="muted" id="crHint" style="margin-top:8px"></p>
@@ -446,6 +451,14 @@ button:disabled{opacity:.5;cursor:default}
     <div class="parts" id="parts"></div>
   </section>
 
+  <section class="card" id="statsCard" hidden>
+    <h2>📊 Mis estadísticas</h2>
+    <div class="stats3"><div><b id="stWeek">0</b><span>Publicados esta semana</span></div><div><b id="stTotal">0</b><span>Videos creados</span></div><div><b id="stStreak">0</b><span>Días seguidos publicando</span></div></div>
+    <label style="margin-top:14px">Publicaciones por semana</label>
+    <div class="wkbars" id="stBars"></div>
+    <label style="margin-top:14px">Lo que más usas</label>
+    <div id="stTop" class="muted"></div>
+  </section>
   <section class="card" id="histCard" hidden>
     <h2>Historial</h2>
     <p class="muted">Tus cortes recientes, listos para volver a compartir. Se guardan los últimos 12.</p>
@@ -541,6 +554,70 @@ button:disabled{opacity:.5;cursor:default}
 </div>
 
 
+<nav class="bnav" id="bnav" aria-label="Navegación">
+  <button type="button" data-nav="home" class="on"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span>Inicio</span></button>
+  <button type="button" data-nav="create"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="6"/><path d="M12 8v8M8 12h8"/></svg><span>Crear</span></button>
+  <button type="button" data-nav="status"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke-dasharray="4 2.6"/><circle cx="12" cy="12" r="4.5"/></svg><span>Estados</span></button>
+  <button type="button" data-nav="hist"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg><span>Historial</span></button>
+  <button type="button" data-nav="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg><span>Ajustes</span></button>
+</nav>
+<div class="modal" id="createModal" hidden role="dialog" aria-modal="true" aria-labelledby="createTitle">
+  <div class="mbox">
+    <h2 id="createTitle">¿Qué quieres crear?</h2>
+    <div class="createGrid" id="createGrid">
+      <button type="button" data-c="cut"><i>✂️</i><b>Cortar video o canción</b></button>
+      <button type="button" data-c="montage"><i>🎵</i><b>Montaje al ritmo</b></button>
+      <button type="button" data-c="templates"><i>🧩</i><b>Plantillas</b></button>
+      <button type="button" data-c="season"><i>🎄</i><b>Temporada</b></button>
+      <button type="button" data-c="products"><i>🛍️</i><b>Estado de productos</b></button>
+      <button type="button" data-c="download" class="nativeDl" hidden><i>🔗</i><b>Descargar de un enlace</b></button>
+      <button type="button" data-c="agenda"><i>📅</i><b>Agenda</b></button>
+    </div>
+    <div class="row"><button type="button" id="createClose">Cerrar</button></div>
+  </div>
+</div>
+<div class="modal" id="cutEd" hidden role="dialog" aria-modal="true" aria-labelledby="cutEdTitle">
+  <div class="mbox">
+    <h2 id="cutEdTitle">✏️ Ajustar cortes</h2>
+    <p class="muted">Mueve el inicio y el final de cada parte, únelas o divídelas. Toca ▶ para ver cómo queda, con los subtítulos si los activaste.</p>
+    <div class="cePrev"><div id="ceStage"></div><div class="ceCap" id="ceCap"></div></div>
+    <div class="row" style="margin-top:8px"><button type="button" class="small" id="ceWords">💬 Ver subtítulos en la vista previa</button><span class="muted" id="ceMsg"></span></div>
+    <div id="ceList" class="ceList"></div>
+    <div class="row"><button type="button" class="primary" id="ceSave">Usar estos cortes</button><button type="button" id="ceReset">Volver al automático</button><button type="button" id="ceClose">Cancelar</button></div>
+  </div>
+</div>
+<div class="modal" id="stkModal" hidden role="dialog" aria-modal="true" aria-labelledby="stkTitle">
+  <div class="mbox">
+    <h2 id="stkTitle">🎯 Stickers libres</h2>
+    <p class="muted">Toca un sticker para agregarlo, arrástralo para moverlo y usa la barra para cambiar su tamaño.</p>
+    <div class="stkPack" id="stkPack"></div>
+    <div class="stkStage" id="stkStage"><canvas id="stkBg"></canvas><div id="stkLayer"></div></div>
+    <div class="row"><label style="margin:0">Tamaño</label><input type="range" id="stkSize" min="0.4" max="3" step="0.05" value="1" style="flex:1;min-height:0;padding:0"><button type="button" class="small" id="stkDel">🗑️ Quitar</button></div>
+    <div class="row"><button type="button" class="primary" id="stkOk">Listo</button><button type="button" id="stkClear">Quitar todos</button></div>
+  </div>
+</div>
+<div class="modal" id="privModal" hidden role="dialog" aria-modal="true" aria-labelledby="privTitle">
+  <div class="mbox">
+    <h2 id="privTitle">🔒 Privacidad y permisos</h2>
+    <div class="privTxt">
+      <h3>Tus archivos no salen de tu teléfono</h3>
+      <p>Cortar, subtitular, traducir, mejorar audio e imagen, quitar fondos y crear música se hace en tu teléfono. La app no tiene cuentas ni servidores propios y no recopila datos personales ni estadísticas de uso.</p>
+      <h3>Cuándo se usa internet</h3>
+      <p>Para descargar una vez los modelos de subtítulos y de traducción, para el descargador de enlaces (solo en la versión completa) y para abrir WhatsApp. Las estadísticas de «Mis estadísticas» se guardan solo en este teléfono.</p>
+      <h3>Permisos</h3>
+      <ul>
+        <li><b>Fotos, videos y audio:</b> solo los archivos que tú eliges.</li>
+        <li><b>Carpeta de estados de WhatsApp:</b> solo si usas «Ver estados de mis contactos»; la eliges tú y puedes quitarla.</li>
+        <li><b>Notificaciones:</b> para avisarte cuando termina un proceso y para los recordatorios de la agenda.</li>
+        <li><b>Mantener activo:</b> para seguir trabajando si sales de la app mientras procesa.</li>
+        <li><b>Internet:</b> para los modelos, el descargador y compartir.</li>
+      </ul>
+      <h3>Tus derechos</h3>
+      <p>Puedes borrar todo desde Ajustes → «Borrar todos mis datos», o desinstalando la app. Publica solo contenido tuyo o con permiso de su autor.</p>
+    </div>
+    <div class="row"><button type="button" class="primary" id="privClose">Entendido</button></div>
+  </div>
+</div>
 <div class="modal" id="setModal" hidden role="dialog" aria-modal="true" aria-labelledby="setTitle">
   <div class="mbox">
     <h2 id="setTitle">⚙️ Configuración</h2>
@@ -565,6 +642,7 @@ button:disabled{opacity:.5;cursor:default}
         <button type="button" data-design="compact"><span class="mini"><i></i><i></i><i></i><i></i></span>Compacto</button>
       </div>
       <label class="chk"><input type="checkbox" id="setBig"><span>Letra grande<small>Textos más grandes y fáciles de leer.</small></span></label>
+      <label class="chk"><input type="checkbox" id="setContrast"><span>Alto contraste<small>Textos y bordes más marcados.</small></span></label>
       <label class="chk"><input type="checkbox" id="setMotion"><span>Animaciones<small>Apágalas si tu teléfono va lento.</small></span></label>
     </div>
     <div class="setSec"><h3>General</h3>
@@ -572,8 +650,17 @@ button:disabled{opacity:.5;cursor:default}
       <select id="setLang" data-notr><option value="es">Español</option><option value="pt">Português</option><option value="en">English</option></select>
       <div class="row"><button type="button" class="small" id="setPro">⭐ Versión Pro</button><button type="button" class="small" id="setWelcome">Ver la bienvenida otra vez</button><button type="button" class="small" id="setReset">Restablecer apariencia</button></div>
     </div>
+    <div class="setSec native-only" id="iconSec"><h3>Ícono de la app</h3>
+      <p class="muted">Usa el ícono con el color principal que elegiste. El teléfono puede cerrar la app un momento al cambiarlo.</p>
+      <div class="row" style="margin-top:6px"><button type="button" class="small" id="setIcon">🎨 Usar el ícono de este color</button></div>
+    </div>
+    <div class="setSec"><h3>Copia de seguridad</h3>
+      <p class="muted">Guarda tus estilos, datos del negocio, agenda, ajustes y estadísticas en un archivo para pasarlos a otro teléfono.</p>
+      <div class="row" style="margin-top:6px"><button type="button" class="small" id="bkExport">⬇️ Exportar copia</button><button type="button" class="small" id="bkImport">⬆️ Importar copia</button><input type="file" id="bkFile" accept="application/json,.json"></div>
+      <p class="toast" id="bkMsg"></p>
+    </div>
     <div class="setSec"><h3>Información</h3>
-      <div class="row" style="margin-top:0"><button type="button" class="small" id="setAbout">ℹ️ Acerca de</button></div>
+      <div class="row" style="margin-top:0"><button type="button" class="small" id="setAbout">ℹ️ Acerca de</button><button type="button" class="small" id="setStats">📊 Mis estadísticas</button><button type="button" class="small" id="setPriv">🔒 Privacidad y permisos</button><button type="button" class="small" id="setWipe">Borrar todos mis datos</button></div>
     </div>
     <div class="row"><button type="button" class="primary" id="setClose">Listo</button></div>
   </div>
