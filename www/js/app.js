@@ -1788,3 +1788,52 @@ $('dlSave').onclick = async () => {
   try { await WA.saveToGallery({ path: f.path, name: f.name, mime: f.mime, folder: 'Descargas' }); $('dlSave').textContent = tr('Guardado ✓'); $('dlSave').disabled = true; }
   catch (e) { dlSet(tr('No se pudo guardar') + ': ' + (e.message || e)); }
 };
+
+// ---------------- configuración y acerca de ----------------
+const APP_VERSION = '5.3';
+const ACCENT_NAMES = { aurora: 'Aurora', whatsapp: 'Verde WhatsApp', ocean: 'Océano', violet: 'Violeta', sunset: 'Atardecer', rose: 'Rosa', gold: 'Dorado' };
+const UI_DEF = { mode: 'dark', accent: 'aurora', design: 'modern', size: 'md', motion: true };
+let UI = { ...UI_DEF, ...store.get('ui', {}) };
+const mqLight = window.matchMedia ? matchMedia('(prefers-color-scheme: light)') : null;
+function applyUI() {
+  const h = document.documentElement;
+  const mode = UI.mode === 'auto' ? (mqLight && mqLight.matches ? 'light' : 'dark') : UI.mode;
+  h.dataset.mode = mode;
+  if (UI.accent && UI.accent !== 'aurora') h.dataset.accent = UI.accent; else delete h.dataset.accent;
+  if (UI.design && UI.design !== 'modern') h.dataset.design = UI.design; else delete h.dataset.design;
+  if (UI.size === 'lg') h.dataset.size = 'lg'; else delete h.dataset.size;
+  if (UI.motion === false) h.dataset.motion = 'off'; else delete h.dataset.motion;
+  const meta = document.querySelector('meta[name=theme-color]'); if (meta) meta.content = mode === 'light' ? '#f3f5fa' : '#07090d';
+  paintSettings();
+}
+function saveUI(p) { UI = { ...UI, ...p }; store.set('ui', UI); applyUI(); }
+function paintSettings() {
+  $('setMode').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === UI.mode));
+  $('setAccent').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === UI.accent));
+  $('setDesign').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.design === UI.design));
+  $('setAccentName').textContent = tr(ACCENT_NAMES[UI.accent] || '');
+  $('setBig').checked = UI.size === 'lg'; $('setMotion').checked = UI.motion !== false;
+  $('setLang').value = LANG;
+}
+if (mqLight && mqLight.addEventListener) mqLight.addEventListener('change', () => { if (UI.mode === 'auto') applyUI(); });
+$('setBtn').onclick = () => { paintSettings(); $('setModal').hidden = false; };
+$('setClose').onclick = () => { $('setModal').hidden = true; };
+$('setModal').onclick = e => { if (e.target === $('setModal')) $('setModal').hidden = true; };
+$('setMode').onclick = e => { const b = e.target.closest('[data-v]'); if (b) saveUI({ mode: b.dataset.v }); };
+$('setAccent').onclick = e => { const b = e.target.closest('[data-v]'); if (b) saveUI({ accent: b.dataset.v }); };
+$('setDesign').onclick = e => { const b = e.target.closest('[data-design]'); if (b) saveUI({ design: b.dataset.design }); };
+$('setBig').onchange = () => saveUI({ size: $('setBig').checked ? 'lg' : 'md' });
+$('setMotion').onchange = () => saveUI({ motion: $('setMotion').checked });
+$('setLang').onchange = () => setLang($('setLang').value);
+$('setPro').onclick = () => { $('setModal').hidden = true; openPro(); };
+$('setWelcome').onclick = () => { $('setModal').hidden = true; $('obLang').value = LANG; $('onboard').hidden = false; };
+$('setReset').onclick = () => saveUI({ ...UI_DEF });
+$('setAbout').onclick = () => { $('setModal').hidden = true; $('aboutVer').textContent = `${tr('Versión')} ${APP_VERSION}` + (NATIVE ? '' : ' · web'); $('aboutModal').hidden = false; };
+$('aboutClose').onclick = () => { $('aboutModal').hidden = true; };
+$('aboutModal').onclick = e => { if (e.target === $('aboutModal')) $('aboutModal').hidden = true; };
+$('aboutShare').onclick = async () => {
+  const text = tr('Corta, mejora y publica tus videos y canciones en los estados. Todo se procesa en tu teléfono: tus archivos no se suben a ningún servidor.');
+  try { if (navigator.share) await navigator.share({ title: tr('Cortador para Estados'), text }); else { await navigator.clipboard.writeText(text); toast(tr('Texto copiado.')); } } catch {}
+};
+window.addEventListener('langchange', paintSettings);
+applyUI();

@@ -192,5 +192,17 @@ export default [
 ["No se pudo guardar: #","Não foi possível salvar: #","Couldn't save: #"],
 ["Plantillas","Modelos","Templates"],["Agenda","Agenda","Planner"],["Descargar de un enlace","Baixar de um link","Download from a link"],
 ["Parte #","Parte #","Part #"],
+["⚙️ Configuración","⚙️ Configurações","⚙️ Settings"],["Configuración","Configurações","Settings"],["Apariencia","Aparência","Appearance"],["Modo","Modo","Mode"],
+["🌙 Oscuro","🌙 Escuro","🌙 Dark"],["☀️ Claro","☀️ Claro","☀️ Light"],["Automático","Automático","Automatic"],["Color principal","Cor principal","Main color"],
+["Aurora","Aurora","Aurora"],["Verde WhatsApp","Verde WhatsApp","WhatsApp green"],["Océano","Oceano","Ocean"],["Violeta","Violeta","Violet"],["Atardecer","Pôr do sol","Sunset"],["Rosa","Rosa","Rose"],["Dorado","Dourado","Gold"],
+["Diseño","Design","Design"],["Moderno","Moderno","Modern"],["Minimalista","Minimalista","Minimal"],["Compacto","Compacto","Compact"],
+["Letra grande","Letra grande","Large text"],["Textos más grandes y fáciles de leer.","Textos maiores e mais fáceis de ler.","Bigger, easier-to-read text."],
+["Animaciones","Animações","Animations"],["Apágalas si tu teléfono va lento.","Desligue se o seu celular estiver lento.","Turn them off if your phone feels slow."],
+["General","Geral","General"],["Ver la bienvenida otra vez","Ver as boas-vindas de novo","Show the welcome again"],["Restablecer apariencia","Restaurar aparência","Reset appearance"],
+["Información","Informações","Information"],["ℹ️ Acerca de","ℹ️ Sobre","ℹ️ About"],["Acerca de","Sobre","About"],["Versión","Versão","Version"],
+["Creada por","Criado por","Created by"],["Idea, diseño y desarrollo","Ideia, design e desenvolvimento","Idea, design and development"],
+["Corta, mejora y publica tus videos y canciones en los estados. Todo se procesa en tu teléfono: tus archivos no se suben a ningún servidor.","Corte, melhore e publique seus vídeos e músicas nos status. Tudo é processado no seu celular: seus arquivos não são enviados para nenhum servidor.","Cut, enhance and post your videos and songs to your statuses. Everything is processed on your phone: your files are never uploaded to any server."],
+["Tecnología de código abierto","Tecnologia de código aberto","Open-source technology"],["© 2026 · Hecho con ❤️","© 2026 · Feito com ❤️","© 2026 · Made with ❤️"],
+["Compartir la app","Compartilhar o app","Share the app"],["Texto copiado.","Texto copiado.","Text copied."],
 ["Tienda Luna","Loja Luna","Luna Shop"],["Guardar","Salvar","Save"]
 ];
