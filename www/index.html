@@ -340,6 +340,10 @@ button:disabled{opacity:.5;cursor:default}
     <div id="crModeBox"><label for="crMode">Plantilla</label>
       <select id="crMode"><option value="collage">Collage animado</option><option value="beforeafter">Antes y después</option><option value="top3">Top 3</option><option value="offer">Oferta del día</option><option value="birthday">Cumpleaños</option><option value="versus">¿Este o este?</option></select></div>
     <p class="muted" id="crHint" style="margin-top:8px"></p>
+    <div id="clBox" hidden>
+      <label>Estilo del collage</label><div class="chips" id="clStyles"></div><p class="muted" id="clHint" style="margin:0"></p>
+      <label class="chk"><input type="checkbox" id="clSmart" checked><span>✨ La IA elige la foto principal<small>Revisa nitidez, luz, color y personas; pone la mejor foto en grande y encuadra a quien aparece.</small></span></label>
+    </div>
     <div id="crList" class="crlist"></div>
     <div class="row"><button type="button" id="crAdd">+ Agregar fotos o videos</button><input type="file" id="crFiles" accept="image/*,video/*" multiple></div>
     <div class="grid" style="margin-top:14px">
@@ -353,6 +357,7 @@ button:disabled{opacity:.5;cursor:default}
       <div><label for="crBadge">Insignia</label><select id="crBadge"><option>OFERTA</option><option>NUEVO</option><option>-20%</option><option>2x1</option><option value="">Ninguna</option></select></div>
     </div>
     <div class="row"><button type="button" class="small" id="crPickSong">🎵 Elegir canción</button><button type="button" class="small musicLib" data-for="cr">🎼 Música libre</button><span class="muted" id="crSongName">Sin canción</span></div>
+    <label class="chk" id="crAutoRow"><input type="checkbox" id="crAutoMusic" checked><span>✨ Música automática con IA<small>Si no eliges canción, la app compone una original según tus fotos, el título y la ocasión, y anima todo al ritmo.</small></span></label>
     <label class="chk"><input type="checkbox" id="crChorus" checked><span>Empezar en el coro</span></label>
     <label class="chk vo-only"><input type="checkbox" id="crUseVoice"><span>Voz en off</span></label>
     <div class="sub" id="crVoiceBox" hidden>
@@ -511,6 +516,10 @@ button:disabled{opacity:.5;cursor:default}
   <div class="mbox">
     <h2>🎼 Música libre de derechos</h2>
     <p class="muted">La app compone una pieza original en el estilo que elijas. Puedes usarla en tus estados y en los de tu negocio sin problemas de derechos.</p>
+    <label for="musPrompt">✨ Describe la música que quieres</label>
+    <div class="row" style="margin-top:4px"><input id="musPrompt" placeholder="Ej.: reggaetón alegre para promo de zapatos" style="flex:1"><button type="button" class="primary small" id="musAi">Componer</button></div>
+    <p class="muted" id="musAiNote" style="margin:4px 0 10px"></p>
+    <label>O elige un estilo</label>
     <div class="idlist" id="musStyles" style="grid-template-columns:repeat(auto-fill,minmax(140px,1fr))"></div>
     <audio id="musPrev" controls hidden style="width:100%;margin-top:10px"></audio>
     <div class="row"><button type="button" class="small" id="musAgain" hidden>🔄 Otra versión</button><button class="primary" type="button" id="musUse" disabled>Usar esta</button><button type="button" id="musClose">Cerrar</button></div>

@@ -4,6 +4,8 @@ import { loadASR, transcribe, buildCues, renderLayers, drawFree } from './layers
 import { productSlide, contactSlide, groupSlides } from './products.js';
 import { beatTrack, cutGrid } from './beats.js';
 import { MODES, buildVisual, buildAudio } from './creator.js';
+import { COLLAGE_STYLES, analyzeItem, lookOf, buildCollage } from './collage.js';
+import * as MG from './musicgen.js';
 import { masksFor } from './segment.js';
 import { KINDS, suggest, aiPrompt } from './textgen.js';
 import { tr, setLang, LANG, initI18n } from './i18n.js';
@@ -1342,9 +1344,10 @@ $('crMode').onchange = () => { CR.mode = $('crMode').value; crUI(); };
 function crUI() {
   const m = MODES[CR.mode];
   $('crTitle').textContent = m.title; $('crHint').textContent = m.hint;
-  const titled = { top3: 'Título del top (opcional)', offer: 'Nombre del producto', birthday: 'Nombre de la persona', beforeafter: '', versus: 'Pregunta (opcional)' }[CR.mode];
+  const titled = { collage: 'Título (opcional)', top3: 'Título del top (opcional)', offer: 'Nombre del producto', birthday: 'Nombre de la persona', beforeafter: '', versus: 'Pregunta (opcional)' }[CR.mode];
   $('crTitleBox').hidden = !titled; $('crIdeasRow').hidden = !titled; $('crTextLabel').textContent = titled || '';
   $('crOfferBox').hidden = CR.mode !== 'offer';
+  $('clBox').hidden = CR.mode !== 'collage'; if (CL) clPaint();
   $('crVoiceBox').hidden = !$('crUseVoice').checked;
   if (CR.mode === 'birthday') $('crCta').checked = false;
   crRender();
@@ -1353,10 +1356,10 @@ $('crUseVoice').onchange = crUI;
 function crRender() {
   const m = MODES[CR.mode];
   $('crList').innerHTML = CR.items.map((it, i) => `<div class="crit">${it.kind === 'video' ? `<video src="${it.url}#t=0.5" muted playsinline preload="metadata"></video>` : `<img src="${it.url}" alt="">`}
-    <span class="n">${i + 1}${it.kind === 'video' ? ' · ' + fmt(it.dur) : ''}</span><button type="button" class="rm" data-rm="${i}" aria-label="Quitar">✕</button>
+    <span class="n">${i + 1}${it.kind === 'video' ? ' · ' + fmt(it.dur) : ''}${it.hero ? ' · ⭐' : ''}</span><button type="button" class="rm" data-rm="${i}" aria-label="Quitar">✕</button>
     ${CR.mode === 'top3' ? `<input data-t="${i}" placeholder="Título" value="${esc(it.title || '')}">` : ''}</div>`).join('') || `<p class="muted">Agrega de ${m.min} a ${m.max} fotos o videos.</p>`;
 }
-$('crList').onclick = e => { const b = e.target.closest('[data-rm]'); if (b) { CR.items.splice(+b.dataset.rm, 1); crRender(); } };
+$('crList').onclick = e => { const b = e.target.closest('[data-rm]'); if (b) { CR.items.splice(+b.dataset.rm, 1); if (CR.song && CR.song.auto) { CR.song = null; $('crSongName').textContent = tr('Sin canción'); } crRender(); } };
 $('crList').oninput = e => { const t = e.target.dataset.t; if (t != null) CR.items[+t].title = e.target.value; };
 $('crAdd').onclick = async () => {
   let files = [];
@@ -1380,6 +1383,21 @@ $('crGo').onclick = async () => {
   const t0 = performance.now(); bg.start(tr('Creando tu video'));
   try {
     const f = await getFF(); const p = profile();
+    let genBeats = null;
+    // la IA revisa las fotos (encuadre, mejor foto) y, si no hay canción, compone una a la medida
+    if ((CR.mode === 'collage' && $('clSmart').checked) || (!CR.song && $('crAutoMusic').checked)) {
+      cst(tr('La IA está revisando tus fotos…'), 0.02);
+      for (let i = 0; i < CR.items.length; i++) { const it = CR.items[i]; if (!it.meta) { try { await analyzeItem(it); } catch (e) { console.warn(e); } } cst(tr('La IA está revisando tus fotos…'), 0.02 + 0.06 * (i + 1) / CR.items.length); }
+      if (CR.mode === 'collage' && $('clSmart').checked) { const best = CR.items.reduce((b, x) => (x.meta?.score || 0) > (b.meta?.score || 0) ? x : b, CR.items[0]); CR.items.forEach(x => { x.hero = x === best; }); crRender(); }
+    }
+    if (!CR.song && $('crAutoMusic').checked) {
+      const occasion = [$('crText').value, ($('seasons').querySelector('.on') || {}).textContent || '', CR.mode === 'birthday' ? 'cumpleaños' : CR.mode === 'offer' ? 'oferta' : ''].join(' ');
+      const key = MG.styleFromLook(lookOf(CR.items), occasion);
+      cst(tr('Componiendo música #…').replace('#', tr(MG.STYLES[key].name).toLowerCase()), 0.1);
+      const r = await MG.generateTrack(key, +$('crDur').value + 0.5, Date.now());
+      CR.song = { file: new File([r.blob], `musica-${key}.wav`, { type: 'audio/wav' }), name: `${tr('Música')} · ${tr(MG.STYLES[key].name)} (IA)`, auto: true };
+      $('crSongName').textContent = CR.song.name; $('crChorus').checked = false; genBeats = r.beats;
+    }
     if (mounted) { try { await f.unmount('/in'); } catch {} mounted = false; }
     const files = CR.items.map((it, i) => new File([it.file], `c${i}` + extOf(it.file.name || (it.kind === 'video' ? 'x.mp4' : 'x.jpg'))));
     if (CR.song) files.push(new File([CR.song.file], 'song' + extOf(CR.song.name)));
@@ -1392,7 +1410,7 @@ $('crGo').onclick = async () => {
       const pcm = await readPCM(songPath, 11025);
       if (pcm) {
         if ($('crChorus').checked) { const ch = A.findChorus(A.chromagram(pcm, 11025), Math.min(dur, 30)); if (ch) songStart = ch.start; }
-        if (CR.mode === 'montage') { const bt = beatTrack(pcm, 11025); const g = cutGrid(bt.beats, songStart, dur); songStart = g[0]; cuts = g.map(t => t - songStart); }
+        if (CR.mode === 'montage' || CR.mode === 'collage') { const bt = genBeats ? { beats: genBeats } : beatTrack(pcm, 11025); if (CR.mode === 'montage') { const g = cutGrid(bt.beats, songStart, dur); songStart = g[0]; cuts = g.map(t => t - songStart); } else genBeats = bt.beats.filter(t => t >= songStart).map(t => t - songStart); }
         dur = Math.min(dur, pcm.length / 11025 - songStart - 0.1);
       }
     }
@@ -1400,7 +1418,14 @@ $('crGo').onclick = async () => {
     if (CR.mode !== 'montage' && !songPath) {
       const vids = items.filter(x => x.kind === 'video'); if (vids.length && CR.mode === 'collage') dur = Math.min(dur, Math.max(...vids.map(v => v.dur)));
     }
-    const vis = buildVisual({ mode: CR.mode, items, dur, cuts, title: $('crText').value.trim() });
+    let clFiles = [];
+    const vis = CR.mode === 'collage'
+      ? await (async () => { cst(tr('Armando el collage…'), 0.12); items.forEach((x, i) => { x.meta = CR.items[i].meta; x.img = CR.items[i].img; x.vframe = CR.items[i].vframe; });
+          for (const x of items) if (!x.meta) await analyzeItem(x).catch(() => { x.meta = { w: 720, h: 1280, score: 0, focus: { x: .5, y: .45 } }; });
+          const r = await buildCollage({ items, style: CL.style, total: dur, beats: genBeats, title: $('crText').value.trim(), accent: p.accent, smart: $('clSmart').checked },
+            async (name, blob) => { await f.writeFile(name, new Uint8Array(await blob.arrayBuffer())); return name; });
+          clFiles = r.files; return r; })()
+      : buildVisual({ mode: CR.mode, items, dur, cuts, title: $('crText').value.trim() });
     const total = vis.total;
     let voice = null;
     if ($('crUseVoice').checked && NATIVE && $('crVoiceText').value.trim()) voice = await makeVoice($('crVoiceText').value.trim(), $('crVoiceSel').value, 1);
@@ -1418,7 +1443,7 @@ $('crGo').onclick = async () => {
     cst('Creando el video…', 0.15);
     lastLog.length = 0; progressFn = t => cst('Creando el video…', 0.15 + 0.85 * Math.min(1, t / total));
     const code = await ff.exec([...args, '-filter_complex', fs.join(';'), '-map', vmap, ...(au.map ? ['-map', au.map, ...AENC] : []), ...venc(), '-t', String(total), '-movflags', '+faststart', 'cr.mp4']);
-    progressFn = null; await cleanLayers(layers);
+    progressFn = null; await cleanLayers(layers); for (const n of clFiles) { try { await f.deleteFile(n); } catch {} }
     if (code !== 0) { console.warn(lastLog.slice(-12).join('\n')); throw new Error(lastLog.filter(l => /error|invalid/i.test(l)).slice(-1)[0] || 'ffmpeg ' + code); }
     const job = { id: 'j' + Date.now().toString(36), base: (MODES[CR.mode].title + ($('crText').value.trim() ? ' - ' + $('crText').value.trim() : '')).slice(0, 40), date: Date.now(), limit: +$('crDur').value, parts: [] };
     job.parts.push(await saveBytes(job, 1, await takeFile('cr.mp4')));
@@ -1628,18 +1653,37 @@ $('obLang').onchange = () => setLang($('obLang').value);
 // ---------- música libre ----------
 import('./musicgen.js').then(M => {
   let target = null, style = 'alegre', current = null;
-  $('musStyles').innerHTML = Object.entries(M.STYLES).map(([k, v]) => `<button type="button" data-style="${k}">🎵 ${tr(v.name)}</button>`).join('');
+  $('musStyles').innerHTML = Object.entries(M.STYLES).map(([k, v]) => `<button type="button" data-style="${k}">${v.ico || '🎵'} ${tr(v.name)}</button>`).join('');
   document.addEventListener('click', e => { const b = e.target.closest('.musicLib'); if (!b) return; target = b.dataset.for; $('musicModal').hidden = false; $('musMsg').textContent = ''; });
+  let tempo = {};
   const make = async () => {
     $('musMsg').textContent = tr('Componiendo…'); $('musUse').disabled = true;
-    const secs = target === 'cr' ? Math.max(20, +$('crDur').value + 5) : 75;
-    const r = await M.generateTrack(style, secs, Date.now());
+    const secs = target === 'cr' ? Math.max(15, +$('crDur').value + 0.5) : 75;
+    const r = await M.generateTrack(style, secs, Date.now(), tempo);
     current = { file: new File([r.blob], `musica-${style}.wav`, { type: 'audio/wav' }), duration: r.duration, name: `${tr('Música')} ${tr(M.STYLES[style].name).toLowerCase()}` };
     const a = $('musPrev'); a.hidden = false; a.src = URL.createObjectURL(r.blob); a.play().catch(() => {});
     $('musMsg').textContent = ''; $('musUse').disabled = false; $('musAgain').hidden = false;
   };
-  $('musStyles').onclick = e => { const b = e.target.closest('[data-style]'); if (!b) return; style = b.dataset.style; $('musStyles').querySelectorAll('button').forEach(x => x.style.borderColor = x === b ? 'var(--accent)' : ''); make(); };
+  $('musStyles').onclick = e => { const b = e.target.closest('[data-style]'); if (!b) return; style = b.dataset.style; tempo = {}; $('musAiNote').textContent = ''; $('musStyles').querySelectorAll('button').forEach(x => x.style.borderColor = x === b ? 'var(--accent)' : ''); make(); };
   $('musAgain').onclick = make;
+  $('musAi').onclick = async () => {
+    const text = $('musPrompt').value.trim(); if (!text) { $('musPrompt').focus(); return; }
+    let key = M.styleFromText(text);
+    // si la IA del teléfono está disponible, ella interpreta la descripción
+    if (!key && NATIVE) {
+      try {
+        const st = await WA.aiStatus();
+        if (st.status === 'available') {
+          const r = await WA.aiGenerate({ prompt: `Elige el estilo musical que mejor encaja con esta descripción. Responde solo con una de estas palabras: ${Object.keys(M.STYLES).join(', ')}.\nDescripción: ${text}` });
+          const w = String(r.text || '').toLowerCase(); key = Object.keys(M.STYLES).find(k => w.includes(k)) || null;
+        }
+      } catch {}
+    }
+    key = key || 'alegre'; tempo = M.tempoFromText(text); style = key;
+    $('musStyles').querySelectorAll('button').forEach(x => x.style.borderColor = x.dataset.style === key ? 'var(--accent)' : '');
+    $('musAiNote').textContent = tr('Estilo elegido: #').replace('#', tr(M.STYLES[key].name)) + (tempo.feel === 'slow' ? ' · ' + tr('lenta') : tempo.feel === 'fast' ? ' · ' + tr('rápida') : tempo.bpm ? ` · ${tempo.bpm} bpm` : '');
+    make();
+  };
   $('musClose').onclick = () => { $('musicModal').hidden = true; $('musPrev').pause(); };
   $('musUse').onclick = () => {
     if (!current) return;
@@ -1793,7 +1837,7 @@ $('dlSave').onclick = async () => {
 };
 
 // ---------------- configuración y acerca de ----------------
-const APP_VERSION = '5.4';
+const APP_VERSION = '5.5';
 const ACCENT_NAMES = { aurora: 'Aurora', whatsapp: 'Verde WhatsApp', ocean: 'Océano', violet: 'Violeta', sunset: 'Atardecer', rose: 'Rosa', gold: 'Dorado' };
 const UI_DEF = { mode: 'dark', accent: 'aurora', design: 'modern', size: 'md', motion: true };
 let UI = { ...UI_DEF, ...store.get('ui', {}) };
@@ -2162,3 +2206,17 @@ function runShortcut(a) {
   else if (a === 'products') $('openProducts').click();
   else if (a === 'create') $('createModal').hidden = false;
 }
+
+// ---------------- estilos de collage ----------------
+var CL = { style: store.get('clStyle', 'mosaic') };
+function clPaint() {
+  $('clStyles').innerHTML = Object.entries(COLLAGE_STYLES).map(([k, v]) => `<button type="button" data-cl="${k}" class="${k === CL.style ? 'on' : ''}">${v.ico} ${esc(tr(v.name))}</button>`).join('');
+  $('clHint').textContent = tr(COLLAGE_STYLES[CL.style].hint);
+}
+$('clStyles').onclick = e => { const b = e.target.closest('[data-cl]'); if (!b) return; CL.style = b.dataset.cl; store.set('clStyle', CL.style); clPaint(); };
+$('crAutoMusic').checked = store.get('autoMusic', true);
+$('crAutoMusic').onchange = () => store.set('autoMusic', $('crAutoMusic').checked);
+clPaint();
+
+{ const resetAuto = () => { if (CR.song && CR.song.auto) { CR.song = null; $('crSongName').textContent = tr('Sin canción'); } };
+  $('crDur').addEventListener('change', resetAuto); $('crMode').addEventListener('change', resetAuto); $('crAdd').addEventListener('click', resetAuto); $('crText').addEventListener('change', resetAuto); }
