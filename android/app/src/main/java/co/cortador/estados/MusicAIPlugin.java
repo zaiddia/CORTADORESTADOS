@@ -318,7 +318,7 @@ public class MusicAIPlugin extends Plugin {
         for (int i = 0; i < n; i++) {
             float g = i > n - fade ? (n - i) / (float) fade : 1f;
             for (int c = 0; c < 2; c++) {
-                float s = Math.max(-1f, Math.min(1f, a[c * frames + i] * g));
+                float s = Math.max(-1f, Math.min(1f, a[c * frames + i] * g * 0.92f));
                 b.putShort((short) (s < 0 ? s * 32768 : s * 32767));
             }
         }
