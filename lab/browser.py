@@ -18,7 +18,7 @@ with sync_playwright() as p:
     if r:
         for k, v in r.items():
             open(f'out/voz_{k}.wav', 'wb').write(base64.b64decode(v['b64'])); print(' ', k, v['ms'], 'ms', round(v['dur'], 2), 's')
-    run('vision', """async () => { const AI = await import('/js/ai.js'); const r = await AI.visualScores('/vis.webm', [0, 8], { maxFrames: 8 }); return r; }""")
+    run('vision', """async () => { const AI = await import('/js/ai.js'); const r = await AI.visualScores(URL.createObjectURL(await (await fetch('/vis.webm')).blob()), [0, 8], { maxFrames: 8 }); return r; }""")
     run('whisper', """async () => { const L = await import('/js/layers.js'); const pipe = await L.loadASR('base'); const AI = await import('/js/ai.js'); const v = await AI.natSpeak('Hola a todos, hoy les traigo las mejores ofertas de la semana. Escríbeme para hacer tu pedido.', 'em_alex'); const ab = v.wav.buffer; const buf = await new OfflineAudioContext(1, 16000, 16000).decodeAudioData(ab); const ctx = new OfflineAudioContext(1, Math.ceil(buf.duration*16000), 16000); const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination); s.start(); const r = await ctx.startRendering(); const pcm = r.getChannelData(0).slice(0, 16000*20); const w = await L.transcribe(pipe, pcm, 0, 'spanish'); return w.slice(0, 25).map(x => x.w + '@' + (x.s||0).toFixed(1)).join(' '); }""")
     open('out/console.txt', 'w').write('\n'.join(logs))
     b.close()

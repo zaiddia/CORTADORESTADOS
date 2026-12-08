@@ -25,7 +25,7 @@ jobs:
               romantica) P="romantic ballad, nylon guitar arpeggios, soft piano, strings, emotional, 70 BPM, instrumental, no vocals, high quality, stereo";;
               pop) P="upbeat happy pop, bright piano, plucked guitar, claps, catchy melody, 118 BPM, instrumental, no vocals, high quality, stereo";;
             esac
-            (cd tokdir && node ../tok.mjs "$P" > ../ids_$k.json) && node sa3.mjs ids_$k.json 12 $k 2>&1 | tail -22
+            cp tok.mjs tokdir/ && (cd tokdir && node tok.mjs "$P" > ../ids_$k.json) && node sa3.mjs ids_$k.json 12 $k 2>&1 | tail -22
           done
       - name: Subir resultados
         if: always()
