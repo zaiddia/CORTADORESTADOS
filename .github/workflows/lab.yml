@@ -14,7 +14,7 @@ jobs:
         working-directory: lab
         run: |
           npm init -y >/dev/null
-          npm i onnxruntime-node@1.22.0 @huggingface/transformers@4.3.2 >/dev/null 2>&1
+          npm i onnxruntime-node@1.22.0 @huggingface/transformers@4.3.2 2>&1 | tail -5
           node sa3.mjs "latin reggaeton, dembow rhythm, 808 bass, marimba lead, party, 94 BPM, instrumental, no vocals, high quality, stereo" 12 reggaeton 2>&1 | tail -40
           node sa3.mjs "romantic ballad, nylon guitar arpeggios, soft piano, strings, emotional, 70 BPM, instrumental, no vocals, high quality, stereo" 12 romantica 2>&1 | tail -15
           node sa3.mjs "upbeat happy pop, bright piano, plucked guitar, claps, catchy melody, 118 BPM, instrumental, no vocals, high quality, stereo" 12 pop 2>&1 | tail -15
@@ -28,7 +28,7 @@ jobs:
       - name: Preparar sitio
         run: |
           git fetch -q origin dev && git checkout -q origin/dev -- www
-          mkdir -p lab/site && cp -r www/js lab/site/js && cp lab/persona.mp4 lab/small.jpg lab/small2.jpg lab/site/ && echo '<!doctype html><title>lab</title>' > lab/site/blank.html
+          mkdir -p lab/site && cp -r www/js lab/site/js && cp lab/persona.mp4 lab/small.jpg lab/small2.jpg lab/speech.mp3 lab/site/ && echo '<!doctype html><title>lab</title>' > lab/site/blank.html
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - name: Probar IA en el navegador
