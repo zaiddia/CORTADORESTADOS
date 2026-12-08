@@ -151,6 +151,64 @@ public class MusicAIPlugin extends Plugin {
         return env.createSession(new File(dir(), graph + ".onnx").getAbsolutePath(), o);
     }
 
+    // ---------- mejora de fotos con IA (Real-ESRGAN general x4v3, BSD-3) ----------
+    private static final String SR_URL = "https://huggingface.co/jonathanst29/tinier-upscale-models/resolve/main/realesr-general-x4v3.onnx";
+    private OrtSession srSession = null;
+
+    @PluginMethod
+    public void upscale(PluginCall call) {
+        String path = call.getString("path");
+        int maxIn = call.getInt("maxSide", 512), outMax = call.getInt("outMax", 1600);
+        ex.execute(() -> {
+            try {
+                File model = new File(dir().getParentFile(), "realesr-general-x4v3.onnx");
+                if (!model.exists() || model.length() < 1000000) { File tmp = new File(model.getAbsolutePath() + ".part"); download(SR_URL, tmp, new long[]{0}, 4900000); tmp.renameTo(model); }
+                OrtEnvironment env = OrtEnvironment.getEnvironment();
+                if (srSession == null) {
+                    OrtSession.SessionOptions o = new OrtSession.SessionOptions();
+                    o.setIntraOpNumThreads(Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() - 1)));
+                    srSession = env.createSession(model.getAbsolutePath(), o);
+                }
+                android.graphics.Bitmap src = android.graphics.BitmapFactory.decodeFile(path);
+                if (src == null) throw new Exception("imagen no válida");
+                float k = Math.min(1f, maxIn / (float) Math.max(src.getWidth(), src.getHeight()));
+                int W = Math.max(8, Math.round(src.getWidth() * k)), H = Math.max(8, Math.round(src.getHeight() * k));
+                android.graphics.Bitmap in = k < 1f ? android.graphics.Bitmap.createScaledBitmap(src, W, H, true) : src;
+                int[] px = new int[W * H]; in.getPixels(px, 0, W, 0, 0, W, H);
+                int S = 4, T = 128, P = 8, OW = W * S, OH = H * S;
+                int[] out = new int[OW * OH];
+                String inName = srSession.getInputNames().iterator().next();
+                int tiles = ((W + T - 1) / T) * ((H + T - 1) / T), done = 0;
+                for (int ty = 0; ty < H; ty += T) for (int tx = 0; tx < W; tx += T) {
+                    int x0 = Math.max(0, tx - P), y0 = Math.max(0, ty - P), x1 = Math.min(W, tx + T + P), y1 = Math.min(H, ty + T + P), tw = x1 - x0, th = y1 - y0;
+                    float[] buf = new float[3 * tw * th];
+                    for (int y = 0; y < th; y++) for (int x = 0; x < tw; x++) {
+                        int c = px[(y0 + y) * W + x0 + x], i = y * tw + x;
+                        buf[i] = ((c >> 16) & 255) / 255f; buf[tw * th + i] = ((c >> 8) & 255) / 255f; buf[2 * tw * th + i] = (c & 255) / 255f;
+                    }
+                    try (OnnxTensor t = OnnxTensor.createTensor(env, FloatBuffer.wrap(buf), new long[]{1, 3, th, tw}); OrtSession.Result r = srSession.run(Collections.singletonMap(inName, t))) {
+                        FloatBuffer o = ((OnnxTensor) r.get(0)).getFloatBuffer(); float[] a = new float[o.remaining()]; o.get(a);
+                        int ow = tw * S, oh = th * S, plane = ow * oh;
+                        int cx0 = (tx - x0) * S, cy0 = (ty - y0) * S, cw = Math.min(T, W - tx) * S, ch = Math.min(T, H - ty) * S;
+                        for (int y = 0; y < ch; y++) for (int x = 0; x < cw; x++) {
+                            int i = (cy0 + y) * ow + cx0 + x;
+                            int R = clamp(a[i]), G = clamp(a[plane + i]), B = clamp(a[2 * plane + i]);
+                            out[(ty * S + y) * OW + tx * S + x] = 0xff000000 | (R << 16) | (G << 8) | B;
+                        }
+                    }
+                    done++; progress("upscale", done / (double) tiles);
+                }
+                android.graphics.Bitmap big = android.graphics.Bitmap.createBitmap(out, OW, OH, android.graphics.Bitmap.Config.ARGB_8888);
+                float k2 = Math.min(1f, outMax / (float) Math.max(OW, OH));
+                if (k2 < 1f) big = android.graphics.Bitmap.createScaledBitmap(big, Math.round(OW * k2), Math.round(OH * k2), true);
+                File f = new File(getContext().getCacheDir(), "foto_ia_" + System.currentTimeMillis() + ".jpg");
+                try (FileOutputStream fo = new FileOutputStream(f)) { big.compress(android.graphics.Bitmap.CompressFormat.JPEG, 93, fo); }
+                JSObject r = new JSObject(); r.put("path", f.getAbsolutePath()); r.put("width", big.getWidth()); r.put("height", big.getHeight()); call.resolve(r);
+            } catch (Throwable e) { call.reject(e.getMessage() == null ? e.toString() : e.getMessage()); }
+        });
+    }
+    private static int clamp(float v) { int x = Math.round(v * 255f); return x < 0 ? 0 : (x > 255 ? 255 : x); }
+
     private static float[] randn(int n, long seed) {
         Random r = new Random(seed); float[] a = new float[n];
         for (int i = 0; i < n; i++) a[i] = (float) r.nextGaussian();

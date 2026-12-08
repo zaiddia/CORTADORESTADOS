@@ -881,7 +881,7 @@ $('prodGo').onclick = async () => {
     if ($('prodEnhance').checked) for (let i = 0; i < prods.length; i++) {
       const pr = prods[i]; if (!pr.photo || pr.enhanced) continue;
       pst(tr('Mejorando la foto # de # con IA…').replace('#', i + 1).replace('#', prods.length), 0.02);
-      try { const nf = await AI.enhancePhoto(pr.photo, q => pst(tr('Descargando el modelo para mejorar fotos… #').replace('#', Math.round(q * 100) + '%'), 0.02)); if (nf !== pr.photo) { pr.photo = nf; pr.url = URL.createObjectURL(nf); } pr.enhanced = true; } catch (e) { console.warn(e); }
+      try { const nf = await AI.enhancePhoto(pr.photo, { native: NATIVE ? f2 => nativeUpscale(f2, q => pst(tr('Mejorando la foto # de # con IA…').replace('#', i + 1).replace('#', prods.length) + ` ${Math.round(q * 100)}%`, 0.02)) : null }); if (nf !== pr.photo) { pr.photo = nf; pr.url = URL.createObjectURL(nf); } pr.enhanced = true; } catch (e) { console.warn(e); }
     }
     const secs = +$('prodSecs').value, limit = +$('prodLimit').value, withContact = $('prodContact').checked;
     const groups = $('prodEach').checked ? prods.map((_, i) => withContact && secs + 3 <= limit ? [i, 'contact'] : [i]) : groupSlides(prods.length, secs, limit, withContact);
@@ -1405,7 +1405,7 @@ $('crGo').onclick = async () => {
     if ($('crEnhance').checked) for (let i = 0; i < CR.items.length; i++) {
       const it = CR.items[i]; if (it.kind !== 'image' || it.enhanced) continue;
       cst(tr('Mejorando la foto # de # con IA…').replace('#', i + 1).replace('#', CR.items.length), 0.01);
-      try { const nf = await AI.enhancePhoto(it.file, q => cst(tr('Descargando el modelo para mejorar fotos… #').replace('#', Math.round(q * 100) + '%'), 0.01)); if (nf !== it.file) { it.file = nf; it.url = URL.createObjectURL(nf); it.meta = null; it.img = null; } it.enhanced = true; } catch (e) { console.warn(e); }
+      try { const nf = await AI.enhancePhoto(it.file, { native: NATIVE ? f2 => nativeUpscale(f2, q => cst(tr('Mejorando la foto # de # con IA…').replace('#', i + 1).replace('#', CR.items.length) + ` ${Math.round(q * 100)}%`, 0.01)) : null }); if (nf !== it.file) { it.file = nf; it.url = URL.createObjectURL(nf); it.meta = null; it.img = null; } it.enhanced = true; } catch (e) { console.warn(e); }
     }
     // la IA revisa las fotos (encuadre, mejor foto) y, si no hay canción, compone una a la medida
     if ((CR.mode === 'collage' && $('clSmart').checked) || (!CR.song && $('crAutoMusic').checked)) {
@@ -2423,3 +2423,13 @@ $('aiModels').onclick = async e => {
   paintModels();
 };
 $('setBtn').addEventListener('click', paintModels);
+
+async function nativeUpscale(file, onP) {
+  const path = await writeNative(file, 'ia', `in_${Date.now()}.jpg`);
+  const sub = await MAI.addListener('progress', e => { if (e.phase === 'upscale') onP && onP(e.progress); });
+  try {
+    const r = await MAI.upscale({ path, maxSide: 512, outMax: 1600 });
+    const bytes = await (await fetch(fileSrc(r.path) + '?r=' + Date.now())).arrayBuffer();
+    return new File([bytes], (file.name || 'foto').replace(/\.\w+$/, '') + '-ia.jpg', { type: 'image/jpeg' });
+  } finally { sub.remove(); }
+}

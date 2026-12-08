@@ -130,28 +130,24 @@ export async function visualScores(url, [s, e], { maxFrames = 60, onProgress } =
   return { times, scores };
 }
 
-// ---------- mejora de fotos (superresolución x2) ----------
-let srP = null;
-export function loadUpscaler(onProgress) {
-  if (!srP) srP = (async () => { const T = await import(TJS); return T.pipeline('image-to-image', 'Xenova/swin2SR-classical-sr-x2-64', { dtype: 'q8', progress_callback: p => { if (p.status === 'progress' && p.total) onProgress && onProgress(p.loaded / p.total); } }); })().catch(e => { srP = null; throw e; });
-  return srP;
-}
-/** Si la foto es pequeña (lado mayor < 900 px), la duplica con IA y la afina un poco. Devuelve un File nuevo o el mismo. */
-export async function enhancePhoto(file, onProgress) {
+// ---------- mejora de fotos ----------
+// En el teléfono: Real-ESRGAN (IA, x4) con ONNX Runtime nativo. En el navegador: ampliación y enfoque clásicos.
+/** Si la foto es pequeña (lado mayor < 900 px), la amplía. opts.native(file) hace la versión con IA. Devuelve un File nuevo o el mismo. */
+export async function enhancePhoto(file, opts = {}) {
   const url = URL.createObjectURL(file);
   const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
   const W = img.naturalWidth, H = img.naturalHeight;
   if (Math.max(W, H) >= 900) { URL.revokeObjectURL(url); return file; }
-  const T = await import(TJS), up = await loadUpscaler(onProgress);
-  const lim = 480, k = Math.min(1, lim / Math.max(W, H)), w = Math.round(W * k), h = Math.round(H * k);
-  const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(img, 0, 0, w, h);
-  const raw = new T.RawImage(new Uint8ClampedArray(c.getContext('2d').getImageData(0, 0, w, h).data), w, h, 4).rgb();
-  const out = await up(raw);
-  const res = Array.isArray(out) ? out[0] : out;
-  const oc = document.createElement('canvas'); oc.width = res.width; oc.height = res.height;
-  const rgba = res.channels === 4 ? res.data : (() => { const a = new Uint8ClampedArray(res.width * res.height * 4); for (let i = 0, j = 0; i < a.length; i += 4, j += 3) { a[i] = res.data[j]; a[i + 1] = res.data[j + 1]; a[i + 2] = res.data[j + 2]; a[i + 3] = 255; } return a; })();
-  oc.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(rgba), res.width, res.height), 0, 0);
-  URL.revokeObjectURL(url);
-  const blob = await new Promise(r => oc.toBlob(r, 'image/jpeg', 0.93));
-  return new File([blob], (file.name || 'foto').replace(/\.\w+$/, '') + '-ia.jpg', { type: 'image/jpeg' });
+  if (opts.native) { URL.revokeObjectURL(url); return opts.native(file); }
+  // respaldo sin IA: ampliar x2 con suavizado y aplicar una máscara de enfoque
+  const w = W * 2, h = H * 2, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h), a = d.data, b = new Uint8ClampedArray(a), amt = 0.6;
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) for (let ch = 0; ch < 3; ch++) {
+    const i = (y * w + x) * 4 + ch, blur = (b[i - 4] + b[i + 4] + b[i - w * 4] + b[i + w * 4] + 4 * b[i]) / 8;
+    a[i] = b[i] + amt * (b[i] - blur);
+  }
+  g.putImageData(d, 0, 0); URL.revokeObjectURL(url);
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.93));
+  return new File([blob], (file.name || 'foto').replace(/\.\w+$/, '') + '-mejor.jpg', { type: 'image/jpeg' });
 }

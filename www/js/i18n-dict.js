@@ -390,5 +390,6 @@ export default [
 ["Voces naturales", "Vozes naturais", "Natural voices"],
 ["Subtítulos, visión y mejora de fotos", "Legendas, visão e melhoria de fotos", "Captions, vision and photo enhancement"],
 ["Descargado", "Baixado", "Downloaded"],
+["Duplica la resolución de las fotos pequeñas o de baja calidad para que se vean nítidas. La primera vez descarga ~5 MB.", "Duplica a resolução das fotos pequenas ou de baixa qualidade para ficarem nítidas. Na primeira vez baixa ~5 MB.", "Upscales small or low-quality photos so they look sharp. Downloads ~5 MB the first time."],
 ["Tienda Luna","Loja Luna","Luna Shop"],["Guardar","Salvar","Save"]
 ];
