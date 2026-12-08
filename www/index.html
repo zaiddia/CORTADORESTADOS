@@ -121,6 +121,8 @@ button:disabled{opacity:.5;cursor:default}
       <select id="bestN" style="width:auto"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select>
       <span class="muted">La app elige los momentos con más acción y sonido.</span>
     </div>
+    <label class="chk" id="visAiRow" hidden><input type="checkbox" id="visAi"><span>✨ La IA también mira las imágenes<small>Además del sonido y el movimiento, reconoce escenas bonitas, personas sonriendo y momentos de acción. La primera vez descarga ~90 MB.</small></span></label>
+    <p class="toast" id="visMsg"></p>
 
     <div class="scrub" id="scrub" aria-label="Tramo a cortar">
       <canvas id="strip"></canvas>
@@ -210,6 +212,14 @@ button:disabled{opacity:.5;cursor:default}
           </div>
           <audio id="voicePrev" controls hidden style="width:100%;margin-top:8px"></audio>
         </div>
+        <label class="chk native-only"><input type="checkbox" id="useDub"><span>🌎 Doblaje con IA<span class="pro">PRO</span><small>Traduce lo que se dice y una voz natural lo narra en otro idioma, encima del audio original más bajito.</small></span></label>
+        <div class="sub" id="dubBox" hidden>
+          <div class="grid">
+            <div><label for="dubTo">Doblar al</label><select id="dubTo"><option value="en">Inglés</option><option value="es">Español</option><option value="pt">Portugués</option></select></div>
+            <div><label for="dubVoice">Voz</label><select id="dubVoice"></select></div>
+          </div>
+          <p class="muted" style="margin:6px 0 0">Las voces naturales se descargan una vez (~295 MB).</p>
+        </div>
         <div id="musicOpts">
           <label class="chk"><input type="checkbox" id="useMusic"><span>Agregar una canción al video</span></label>
           <div class="sub" id="musicBox" hidden>
@@ -284,6 +294,7 @@ button:disabled{opacity:.5;cursor:default}
     <label class="chk"><input type="checkbox" id="prodEach"><span>Un estado por producto<small>Ideal para publicar uno cada día.</small></span></label>
     <label class="chk native-only"><input type="checkbox" id="prodAgenda"><span>Programar en la agenda (uno por día)</span></label>
     <div class="sub" id="prodAgendaBox" hidden><label for="prodAgTime">Hora de publicar</label><input id="prodAgTime" type="time" value="18:00"></div>
+    <label class="chk"><input type="checkbox" id="prodEnhance"><span>✨ Mejorar fotos pequeñas con IA<small>Duplica la resolución de las fotos pequeñas o de baja calidad para que se vean nítidas. La primera vez descarga ~25 MB.</small></span></label>
     <label class="chk native-only"><input type="checkbox" id="prodCutout"><span>Quitar el fondo de las fotos<span class="pro">PRO</span><small>La IA del teléfono recorta el producto y lo pone sobre el color de tu marca.</small></span></label>
     <label class="chk native-only"><input type="checkbox" id="prodNarrate"><span>Narrar nombre y precio con voz<span class="pro">PRO</span></span></label>
     <label class="chk"><input type="checkbox" id="prodMusicOn"><span>Música de fondo</span></label>
@@ -359,6 +370,7 @@ button:disabled{opacity:.5;cursor:default}
     <div class="row"><button type="button" class="small" id="crPickSong">🎵 Elegir canción</button><button type="button" class="small musicLib" data-for="cr">🎼 Música libre</button><span class="muted" id="crSongName">Sin canción</span></div>
     <label class="chk" id="crAutoRow"><input type="checkbox" id="crAutoMusic" checked><span>✨ Música automática con IA<small>Si no eliges canción, la app compone una original según tus fotos, el título y la ocasión, y anima todo al ritmo.</small></span></label>
     <label class="chk"><input type="checkbox" id="crChorus" checked><span>Empezar en el coro</span></label>
+    <label class="chk"><input type="checkbox" id="crEnhance"><span>✨ Mejorar fotos pequeñas con IA<small>Duplica la resolución de las fotos pequeñas o de baja calidad.</small></span></label>
     <label class="chk vo-only"><input type="checkbox" id="crUseVoice"><span>Voz en off</span></label>
     <div class="sub" id="crVoiceBox" hidden>
       <textarea id="crVoiceText" rows="2" placeholder="Texto que dirá la voz"></textarea>
@@ -521,6 +533,14 @@ button:disabled{opacity:.5;cursor:default}
     <p class="muted" id="musAiNote" style="margin:4px 0 10px"></p>
     <label>O elige un estilo</label>
     <div class="idlist" id="musStyles" style="grid-template-columns:repeat(auto-fill,minmax(140px,1fr))"></div>
+    <div class="genBox">
+      <h3>🤖 Canción con IA generativa</h3>
+      <p class="muted">Usa la descripción de arriba (o el estilo elegido) para crear audio nuevo con un modelo de IA.</p>
+      <details style="margin-top:4px"><summary class="muted" style="cursor:pointer">🎤 Con voz y letra (solo en la nube)</summary><textarea id="musLyrics" rows="4" placeholder="[Verse]&#10;Llegó la oferta que esperabas…&#10;[Chorus]&#10;…"></textarea></details>
+      <div class="row"><button type="button" class="small native-only" id="musPhone">📱 Crear en el teléfono</button><button type="button" class="small" id="musCloud">☁️ Crear en la nube</button><button type="button" class="small" id="musGenStop" hidden>Detener</button></div>
+      <p class="muted" style="margin:4px 0 0"><b>Teléfono:</b> gratis y privado; la primera vez descarga ~680 MB y cada canción tarda unos minutos. <b>Nube:</b> calidad de estudio, con voz si escribes letra; usa tu cuenta de fal.ai (unos USD 0,01 por 30 s).</p>
+      <div class="bar" id="musGenBar" hidden><i></i></div>
+    </div>
     <audio id="musPrev" controls hidden style="width:100%;margin-top:10px"></audio>
     <div class="row"><button type="button" class="small" id="musAgain" hidden>🔄 Otra versión</button><button class="primary" type="button" id="musUse" disabled>Usar esta</button><button type="button" id="musClose">Cerrar</button></div>
     <p class="muted" id="musMsg"></p>
@@ -662,6 +682,13 @@ button:disabled{opacity:.5;cursor:default}
     <div class="setSec native-only" id="iconSec"><h3>Ícono de la app</h3>
       <p class="muted">Usa el ícono con el color principal que elegiste. El teléfono puede cerrar la app un momento al cambiarlo.</p>
       <div class="row" style="margin-top:6px"><button type="button" class="small" id="setIcon">🎨 Usar el ícono de este color</button></div>
+    </div>
+    <div class="setSec"><h3>Inteligencia artificial</h3>
+      <label for="falKey">Clave de fal.ai para música en la nube</label>
+      <div class="row" style="margin-top:4px"><input id="falKey" type="password" autocomplete="off" placeholder="fal_…" style="flex:1"><button type="button" class="small" id="falSave">Guardar</button></div>
+      <p class="muted" style="margin:4px 0 0">Crea una cuenta en fal.ai, recarga saldo y copia tu clave (API key). Se guarda solo en este teléfono.</p>
+      <label style="margin-top:12px">Modelos descargados</label>
+      <div id="aiModels" class="muted"></div>
     </div>
     <div class="setSec"><h3>Copia de seguridad</h3>
       <p class="muted">Guarda tus estilos, datos del negocio, agenda, ajustes y estadísticas en un archivo para pasarlos a otro teléfono.</p>

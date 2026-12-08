@@ -1,11 +1,12 @@
 import { FFmpeg } from '../ffmpeg/index.js';
 import * as A from './analysis.js';
-import { loadASR, transcribe, buildCues, renderLayers, drawFree } from './layers.js';
+import { loadASR, transcribe, buildCues, renderLayers, drawFree, srcToPart } from './layers.js';
 import { productSlide, contactSlide, groupSlides } from './products.js';
 import { beatTrack, cutGrid } from './beats.js';
 import { MODES, buildVisual, buildAudio } from './creator.js';
 import { COLLAGE_STYLES, analyzeItem, lookOf, buildCollage } from './collage.js';
 import * as MG from './musicgen.js';
+import * as AI from './ai.js';
 import { masksFor } from './segment.js';
 import { KINDS, suggest, aiPrompt } from './textgen.js';
 import { tr, setLang, LANG, initI18n } from './i18n.js';
@@ -295,7 +296,8 @@ function planParts() {
   if (S.plan === 'best') {
     if (S.src.kind === 'video' && !S.vf) { ensureVF(); return []; }
     if (!S.analyzed) return [];
-    const score = A.interestPerSecond({ env: S.env, vf: S.src.kind === 'video' ? S.vf : null }, [s, e]);
+    let score = A.interestPerSecond({ env: S.env, vf: S.src.kind === 'video' ? S.vf : null }, [s, e]);
+    if ($('visAi').checked && S.vis && S.vis.key === S.src.name + S.src.size) score = blendVisual(score, s, S.vis);
     const wins = A.pickHighlights(score, [s, e], Math.min(L, e - s), +$('bestN').value, S.vf ? S.vf.cuts : []);
     return wins.map(([a, b]) => ({ segs: [[a, b]], dur: b - a }));
   }
@@ -712,7 +714,10 @@ async function runCut() {
     const cums = parts.map((_, i) => parts.slice(0, i).reduce((a, p) => a + p.dur, 0));
     await getFF();
     let inp = await mountInputs();
+    const dubOn = $('useDub').checked && NATIVE && S.hasAudio;
     const words = $('captions').checked && S.hasAudio ? await ensureWords(parts, inp) : null;
+    const dubWords = dubOn ? (words || await ensureWords(parts, inp)) : null;
+    const dub = dubOn ? await prepareDub(parts, dubWords) : null;
     if ($('captions').checked && !S.hasAudio) toast('Este video no tiene audio: no se pueden crear subtítulos.');
     const tick = (i, t) => setBar((i + t) / n);
     let usedNative = 0;
@@ -720,7 +725,7 @@ async function runCut() {
     if (words && $('transMode').value !== 'none') await translateCues(parts, words);
     const bgOn = kind === 'video' && $('bgMode').value !== 'none';
     const voice = $('useVoice').checked && NATIVE && $('voiceText').value.trim() ? await makeVoice($('voiceText').value.trim(), $('voiceSel').value, +$('voiceRate').value) : null;
-    const needsFinish = i => bgOn || (voice && ($('voiceWhere').value === 'all' || i === 0));
+    const needsFinish = i => bgOn || (voice && ($('voiceWhere').value === 'all' || i === 0)) || (dub && dub.parts[i].length);
     // paso final: fondo detrás de la persona y voz en off
     const finish = async (i, part, srcName, nativeP, deferredLayers) => {
       if (!needsFinish(i)) { job.parts.push(nativeP || await saveBytes(job, i + 1, await takeFile(srcName))); return; }
@@ -728,6 +733,7 @@ async function runCut() {
       if (nativeP) { cur = 'fin.mp4'; await ff.writeFile(cur, new Uint8Array(await (await fetch(fileSrc(nativeP.path) + '?r=' + Date.now())).arrayBuffer())); }
       if (bgOn) { setStatus(`Cambiando el fondo de la parte ${i + 1} de ${n}…`); await bgPass(cur, deferredLayers, W, H, 'bg.mp4', t => tick(i, t)); await ff.deleteFile(cur).catch(() => {}); cur = 'bg.mp4'; }
       if (voice && ($('voiceWhere').value === 'all' || i === 0)) { setStatus(`Agregando la voz a la parte ${i + 1}…`); await voicePass(cur, voice, 'vo.mp4'); await ff.deleteFile(cur).catch(() => {}); cur = 'vo.mp4'; }
+      if (dub && dub.parts[i].length) { setStatus(tr('Doblando la parte # de #…').replace('#', i + 1).replace('#', n)); await dubPass(cur, dub.parts[i], part.dur, 'dub.mp4'); await ff.deleteFile(cur).catch(() => {}); cur = 'dub.mp4'; }
       job.parts.push(await saveBytes(job, i + 1, await takeFile(cur)));
     };
 
@@ -872,6 +878,11 @@ $('prodGo').onclick = async () => {
   const pst = (t, r) => { $('prodProg').hidden = false; $('prodStatus').textContent = t; if (r != null) $('prodBar').style.width = (r * 100).toFixed(1) + '%'; };
   try {
     const f = await getFF(); const p = profile();
+    if ($('prodEnhance').checked) for (let i = 0; i < prods.length; i++) {
+      const pr = prods[i]; if (!pr.photo || pr.enhanced) continue;
+      pst(tr('Mejorando la foto # de # con IA…').replace('#', i + 1).replace('#', prods.length), 0.02);
+      try { const nf = await AI.enhancePhoto(pr.photo, q => pst(tr('Descargando el modelo para mejorar fotos… #').replace('#', Math.round(q * 100) + '%'), 0.02)); if (nf !== pr.photo) { pr.photo = nf; pr.url = URL.createObjectURL(nf); } pr.enhanced = true; } catch (e) { console.warn(e); }
+    }
     const secs = +$('prodSecs').value, limit = +$('prodLimit').value, withContact = $('prodContact').checked;
     const groups = $('prodEach').checked ? prods.map((_, i) => withContact && secs + 3 <= limit ? [i, 'contact'] : [i]) : groupSlides(prods.length, secs, limit, withContact);
     bg.start(tr('Creando tus estados de productos'));
@@ -1197,15 +1208,20 @@ async function makeVoice(text, voice, rate) {
   const key = [text, voice, rate].join('|');
   if (!voiceCache.has(key)) {
     setStatus('Creando la voz en off…', null);
-    const r = await WA.ttsSpeak({ text, voice: voice || null, rate: rate || 1 });
-    const bytes = new Uint8Array(await (await fetch(fileSrc(r.path) + '?r=' + Date.now())).arrayBuffer());
-    voiceCache.set(key, { bytes, path: r.path });
+    if (String(voice || '').startsWith('nat:')) {
+      const r = await AI.natSpeak(text, voice.slice(4), rate || 1, p => setStatus(tr('Descargando las voces naturales… #').replace('#', Math.round(p * 100) + '%'), p));
+      voiceCache.set(key, { bytes: r.wav, url: URL.createObjectURL(new Blob([r.wav], { type: 'audio/wav' })) });
+    } else {
+      const r = await WA.ttsSpeak({ text, voice: voice || null, rate: rate || 1 });
+      const bytes = new Uint8Array(await (await fetch(fileSrc(r.path) + '?r=' + Date.now())).arrayBuffer());
+      voiceCache.set(key, { bytes, path: r.path });
+    }
   }
   const v = voiceCache.get(key);
   const dv = new DataView(v.bytes.buffer, v.bytes.byteOffset), byteRate = dv.getUint32(28, true) || 32000;
   const dur = Math.max(0.5, (v.bytes.length - 44) / byteRate);
   await getFF(); await ff.writeFile('voz.wav', v.bytes.slice()); // copia: el motor se queda con el búfer que recibe
-  return { path: 'voz.wav', dur, at: 0.3, nativePath: v.path };
+  return { path: 'voz.wav', dur, at: 0.3, nativePath: v.path, url: v.url };
 }
 async function voicePass(inName, voice, outName) {
   const d = await probeDur(inName), hasA = /Stream #\d+:\d+.*Audio:/.test(lastLog.join('\n'));
@@ -1219,13 +1235,14 @@ async function fillVoices() {
   if (!NATIVE) return;
   try {
     const r = await WA.ttsVoices({ lang: LANG });
-    const opts = '<option value="">Predeterminada</option>' + (r.voices || []).sort((x, y) => y.quality - x.quality).map(v => `<option value="${esc(v.name)}">${esc(v.locale)} · ${esc(v.name.replace(/^[a-z]{2}-|-language$/g, '').slice(0, 26))}${v.network ? ' (internet)' : ''}</option>`).join('');
+    const natOpts = langs => langs.map(l => `<optgroup label="${esc(tr('Voces naturales (IA)'))} · ${l.toUpperCase()}">` + AI.NAT_VOICES[l].map(([id, n]) => `<option value="nat:${id}">✨ ${esc(n)}</option>`).join('') + '</optgroup>').join('');
+    const opts = '<option value="">Predeterminada</option>' + natOpts([LANG, ...['es', 'pt', 'en'].filter(x => x !== LANG)]) + (r.voices || []).sort((x, y) => y.quality - x.quality).map(v => `<option value="${esc(v.name)}">${esc(v.locale)} · ${esc(v.name.replace(/^[a-z]{2}-|-language$/g, '').slice(0, 26))}${v.network ? ' (internet)' : ''}</option>`).join('');
     document.querySelectorAll('.voiceSel').forEach(sel => { const keep = sel.value; sel.innerHTML = opts; sel.value = keep; });
   } catch {}
 }
 $('voiceTest').onclick = async () => {
   if (!NATIVE) return;
-  try { const v = await makeVoice($('voiceText').value.trim() || 'Hola, así suena la voz.', $('voiceSel').value, +$('voiceRate').value); const a = $('voicePrev'); a.hidden = false; a.src = fileSrc(v.nativePath); a.play().catch(() => {}); if (!S.busy) $('prog').hidden = true; }
+  try { const v = await makeVoice($('voiceText').value.trim() || 'Hola, así suena la voz.', $('voiceSel').value, +$('voiceRate').value); const a = $('voicePrev'); a.hidden = false; a.src = v.url || fileSrc(v.nativePath); a.play().catch(() => {}); if (!S.busy) $('prog').hidden = true; }
   catch (e) { toast(e.message); }
 };
 
@@ -1243,6 +1260,7 @@ async function bgPass(inName, layers, W, H, outName, onP) {
     onP && onP(Math.min(0.6, (t + len) / d * 0.6));
   }
   const all = new Uint8Array(masks.reduce((a, m) => a + m.length, 0)); let o = 0; for (const m of masks) { all.set(m, o); o += m.length; }
+  refineMasks(all, mw, mh);
   await ff.writeFile('mask.raw', all);
   const mode = $('bgMode').value, accent = (profile().accent || '#25d366').replace('#', '0x');
   const args = ['-i', inName, '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', `${mw}x${mh}`, '-r', String(fps), '-i', 'mask.raw'];
@@ -1384,6 +1402,11 @@ $('crGo').onclick = async () => {
   try {
     const f = await getFF(); const p = profile();
     let genBeats = null;
+    if ($('crEnhance').checked) for (let i = 0; i < CR.items.length; i++) {
+      const it = CR.items[i]; if (it.kind !== 'image' || it.enhanced) continue;
+      cst(tr('Mejorando la foto # de # con IA…').replace('#', i + 1).replace('#', CR.items.length), 0.01);
+      try { const nf = await AI.enhancePhoto(it.file, q => cst(tr('Descargando el modelo para mejorar fotos… #').replace('#', Math.round(q * 100) + '%'), 0.01)); if (nf !== it.file) { it.file = nf; it.url = URL.createObjectURL(nf); it.meta = null; it.img = null; } it.enhanced = true; } catch (e) { console.warn(e); }
+    }
     // la IA revisa las fotos (encuadre, mejor foto) y, si no hay canción, compone una a la medida
     if ((CR.mode === 'collage' && $('clSmart').checked) || (!CR.song && $('crAutoMusic').checked)) {
       cst(tr('La IA está revisando tus fotos…'), 0.02);
@@ -1685,6 +1708,60 @@ import('./musicgen.js').then(M => {
     make();
   };
   $('musClose').onclick = () => { $('musicModal').hidden = true; $('musPrev').pause(); };
+  const genBusy = on => { $('musPhone').disabled = on; $('musCloud').disabled = on; $('musGenStop').hidden = !on; $('musGenBar').hidden = !on; };
+  const genBar = r => { $('musGenBar').firstElementChild.style.width = (r * 100).toFixed(1) + '%'; };
+  const descEnglish = async () => {
+    const t = $('musPrompt').value.trim(); if (!t) return '';
+    if (LANG === 'en' || !NATIVE) return t;
+    try { const r = await WA.translate({ texts: [t], from: LANG, to: 'en' }); return r.texts[0] || t; } catch { return t; }
+  };
+  const useGenerated = async (bytes, mime, label) => {
+    const file = new File([bytes], `musica-ia.${mime.includes('mpeg') ? 'mp3' : 'wav'}`, { type: mime });
+    const dur = await new Promise(r => { const a = new Audio(); a.onloadedmetadata = () => r(a.duration || 0); a.onerror = () => r(0); a.src = URL.createObjectURL(file); });
+    current = { file, duration: dur, name: label };
+    const a = $('musPrev'); a.hidden = false; a.src = URL.createObjectURL(file); a.play().catch(() => {});
+    $('musUse').disabled = false;
+  };
+  const secsFor = () => target === 'cr' ? Math.max(10, +$('crDur').value + 0.5) : 30;
+  $('musPhone').onclick = async () => {
+    if (!MAI) return;
+    genBusy(true); genBar(0);
+    let sub = null;
+    try {
+      const st = await MAI.status();
+      if (!st.ready) {
+        if (st.ramMB && st.ramMB < 3500) { $('musMsg').textContent = tr('Tu teléfono tiene poca memoria para este modelo. Usa la opción en la nube.'); return; }
+        $('musMsg').textContent = tr('Descargando el modelo de música (~680 MB, solo la primera vez)…');
+      }
+      sub = await MAI.addListener('progress', e => {
+        const ph = { download: tr('Descargando el modelo de música… #'), text: tr('Entendiendo la descripción…'), diffusion: tr('Componiendo con IA… #'), decode: tr('Creando el audio…') }[e.phase];
+        if (ph) $('musMsg').textContent = ph.replace('#', Math.round(e.progress * 100) + '%');
+        genBar(e.phase === 'download' ? e.progress * 0.4 : e.phase === 'diffusion' ? 0.45 + e.progress * 0.5 : e.phase === 'decode' ? 0.97 : 0.42);
+      });
+      bg.start(tr('Componiendo música con IA'));
+      const prompt = AI.musicPrompt(style, await descEnglish(), tempo.bpm);
+      const r = await AI.phoneMusic(MAI, { prompt, seconds: secsFor() });
+      const bytes = new Uint8Array(await (await fetch(fileSrc(r.path) + '?r=' + Date.now())).arrayBuffer());
+      await useGenerated(bytes, 'audio/wav', `${tr('Música IA')} · ${tr(M.STYLES[style].name)}`);
+      $('musMsg').textContent = tr('¡Lista! Escúchala y toca «Usar esta».'); bg.done(tr('Tu música está lista'), '');
+    } catch (e) { $('musMsg').textContent = tr('No se pudo crear la música: #').replace('#', e.message || e); }
+    finally { if (sub) sub.remove(); genBusy(false); bg.stop(); }
+  };
+  $('musCloud').onclick = async () => {
+    const key = store.get('falKey', '');
+    if (!key) { $('musMsg').textContent = tr('Primero guarda tu clave de fal.ai en Ajustes → Inteligencia artificial.'); return; }
+    genBusy(true); genBar(0.1); $('musMsg').textContent = tr('Creando la canción en la nube… (puede tardar un minuto)');
+    let tick = setInterval(() => { const w = parseFloat($('musGenBar').firstElementChild.style.width) || 10; genBar(Math.min(0.92, w / 100 + 0.01)); }, 1000);
+    try {
+      const prompt = AI.musicPrompt(style, await descEnglish(), tempo.bpm).replace(', instrumental, no vocals', $('musLyrics').value.trim() ? ', catchy vocals' : ', instrumental, no vocals');
+      const r = await AI.cloudMusic({ key, prompt, lyrics: $('musLyrics').value, seconds: secsFor(), bpm: tempo.bpm, http: HTTP });
+      const mime = /\.mp3(\?|$)/i.test(r.url) ? 'audio/mpeg' : 'audio/wav';
+      await useGenerated(r.bytes, mime, `${tr('Música IA (nube)')} · ${tr(M.STYLES[style].name)}`);
+      $('musMsg').textContent = tr('¡Lista! Escúchala y toca «Usar esta».');
+    } catch (e) { $('musMsg').textContent = tr('No se pudo crear la música: #').replace('#', e.message || e); }
+    finally { clearInterval(tick); genBar(1); genBusy(false); }
+  };
+  $('musGenStop').onclick = () => { if (MAI) MAI.cancel(); };
   $('musUse').onclick = () => {
     if (!current) return;
     if (target === 'cut') { S.music = { file: current.file, name: current.name, mime: 'audio/wav', duration: current.duration }; $('musicName').textContent = current.name; const a = $('musicPrev'); a.hidden = false; a.src = URL.createObjectURL(current.file); $('musicStart').value = '0:00'; }
@@ -2220,3 +2297,129 @@ clPaint();
 
 { const resetAuto = () => { if (CR.song && CR.song.auto) { CR.song = null; $('crSongName').textContent = tr('Sin canción'); } };
   $('crDur').addEventListener('change', resetAuto); $('crMode').addEventListener('change', resetAuto); $('crAdd').addEventListener('click', resetAuto); $('crText').addEventListener('change', resetAuto); }
+
+// =====================================================================
+// IA: plugins, doblaje, momentos por imagen, máscaras, ajustes de modelos
+// =====================================================================
+const MAI = NATIVE ? window.capacitorExports.registerPlugin('MusicAI') : null;
+const HTTP = NATIVE ? window.capacitorExports.registerPlugin('CapacitorHttp') : null;
+
+// ---------- momentos por imagen ----------
+function blendVisual(score, s, vis) {
+  const mx = Math.max(1e-6, ...score), out = score.map(x => x / mx);
+  const vmn = Math.min(...vis.scores), vmx = Math.max(...vis.scores), span = Math.max(1e-6, vmx - vmn);
+  for (let i = 0; i < out.length; i++) {
+    const t = s + i + 0.5; let best = 0, bd = 1e9;
+    vis.times.forEach((vt, k) => { const d = Math.abs(vt - t); if (d < bd) { bd = d; best = k; } });
+    out[i] = 0.55 * out[i] + 0.45 * (vis.scores[best] - vmn) / span;
+  }
+  return out;
+}
+async function computeVisual() {
+  if (!S.src || S.src.kind !== 'video') return;
+  const media = $('preview').firstElementChild; if (!media) return;
+  const key = S.src.name + S.src.size;
+  if (S.vis && S.vis.key === key) return;
+  $('visMsg').textContent = tr('La IA está mirando el video…');
+  try {
+    const r = await AI.visualScores(media.currentSrc || media.src, [0, S.src.duration], { maxFrames: 80, onProgress: (q, ph) => { $('visMsg').textContent = (ph === 'model' ? tr('Descargando el modelo de visión… #') : tr('La IA está mirando el video… #')).replace('#', Math.round(q * 100) + '%'); } });
+    S.vis = { key, ...r }; $('visMsg').textContent = tr('Listo: la IA ya vio el video.'); updatePlan();
+  } catch (e) { $('visMsg').textContent = tr('No se pudo analizar la imagen: #').replace('#', e.message || e); $('visAi').checked = false; }
+}
+$('visAi').onchange = () => { if ($('visAi').checked) computeVisual(); else { $('visMsg').textContent = ''; updatePlan(); } };
+{ const _ui = updateUI; updateUI = (...a) => { const r = _ui(...a); $('visAiRow').hidden = !(S.src && S.src.kind === 'video' && S.plan === 'best'); return r; }; }
+{ const _run = runCut; runCut = async (...a) => { if ($('visAi').checked && S.plan === 'best') await computeVisual(); return _run(...a); }; }
+
+// ---------- doblaje ----------
+function dubSentences(words, segs) {
+  const ws = []; for (const x of words) { const s = srcToPart(segs, x.s); if (s != null) ws.push({ w: x.w, s, e: srcToPart(segs, Math.min(x.e, x.s + 1.5)) ?? s + 0.3 }); }
+  const out = []; let cur = [];
+  const close = () => { if (cur.length) out.push({ s: cur[0].s, e: cur[cur.length - 1].e, text: cur.map(w => w.w).join(' ').replace(/\s+([,.!?;:])/g, '$1').trim() }); cur = []; };
+  for (const w of ws) { const prev = cur[cur.length - 1]; if (cur.length && (w.s - prev.e > 0.7 || /[.!?…]$/.test(prev.w) || cur.length >= 16 || w.e - cur[0].s > 7)) close(); cur.push(w); }
+  close(); return out.filter(x => x.text.length > 1);
+}
+async function prepareDub(parts, words) {
+  const per = parts.map(p => dubSentences(words, p.segs));
+  const texts = [...new Set(per.flat().map(x => x.text))];
+  const from = LANG2[$('asrLang').value] || 'es', to = $('dubTo').value;
+  let map = {};
+  if (texts.length && from !== to) {
+    setStatus(tr('Traduciendo para el doblaje…'), null);
+    const r = await WA.translate({ texts, from, to }); map = Object.fromEntries(texts.map((t, i) => [t, r.texts[i]]));
+  }
+  return { parts: per.map(list => list.map(x => ({ ...x, tr: map[x.text] || x.text }))), voice: $('dubVoice').value };
+}
+async function speakSamples(text, voice) {
+  if (voice.startsWith('nat:')) { const r = await AI.natSpeak(text, voice.slice(4), 1, q => setStatus(tr('Descargando las voces naturales… #').replace('#', Math.round(q * 100) + '%'), null)); return { data: r.samples, rate: r.rate }; }
+  const r = await WA.ttsSpeak({ text, voice: voice || null, rate: 1 });
+  const buf = await (await fetch(fileSrc(r.path) + '?r=' + Date.now())).arrayBuffer();
+  const ab = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(buf);
+  return { data: ab.getChannelData(0), rate: ab.sampleRate };
+}
+async function dubPass(inName, list, dur, outName) {
+  const SRd = 44100, ctx = new OfflineAudioContext(1, Math.ceil(SRd * (dur + 0.5)), SRd);
+  const spans = [];
+  for (let k = 0; k < list.length; k++) {
+    const x = list[k], next = list[k + 1], slot = Math.max(0.6, (next ? next.s : dur) - x.s - 0.05);
+    const v = await speakSamples(x.tr, ensureDubVoice());
+    const b = ctx.createBuffer(1, v.data.length, v.rate); b.copyToChannel(v.data, 0);
+    const src = ctx.createBufferSource(); src.buffer = b;
+    const len = v.data.length / v.rate, rate = Math.min(1.3, Math.max(1, len / slot)); src.playbackRate.value = rate;
+    src.connect(ctx.destination); src.start(Math.max(0, x.s));
+    spans.push([Math.max(0, x.s), Math.min(dur, x.s + len / rate)]);
+  }
+  const out = await ctx.startRendering();
+  await ff.writeFile('dub.wav', AI.wavMono(out.getChannelData(0), SRd));
+  const inside = spans.map(([a, b]) => `between(t,${a.toFixed(2)},${(b + 0.15).toFixed(2)})`).join('+') || '0';
+  const F = 'aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo';
+  const d = await probeDur(inName), hasA = /Stream #\d+:\d+.*Audio:/.test(lastLog.join('\n'));
+  const g = hasA ? `[0:a]${F},volume='0.55-0.4*gt(${inside},0)':eval=frame[bed];[1:a]${F},apad[vv];[bed][vv]amix=inputs=2:duration=first:normalize=0,${F}[aout]` : `[1:a]${F},apad[aout]`;
+  try { await run(['-i', inName, '-i', 'dub.wav', '-filter_complex', g, '-map', '0:v', '-map', '[aout]', '-c:v', 'copy', ...AENC, '-t', String(d), '-movflags', '+faststart', outName], d); }
+  finally { await ff.deleteFile('dub.wav').catch(() => {}); }
+}
+function ensureDubVoice() { return $('dubVoice').value || ''; }
+function fillDubVoices() {
+  const to = $('dubTo').value, keep = $('dubVoice').value;
+  $('dubVoice').innerHTML = (AI.NAT_VOICES[to] || []).map(([id, n]) => `<option value="nat:${id}">✨ ${esc(n)}</option>`).join('') + `<option value="">${esc(tr('Voz del teléfono'))}</option>`;
+  if ([...$('dubVoice').options].some(o => o.value === keep)) $('dubVoice').value = keep;
+}
+$('dubTo').onchange = fillDubVoices;
+$('useDub').onchange = () => { $('dubBox').hidden = !$('useDub').checked; if ($('useDub').checked && !$('dubVoice').options.length) fillDubVoices(); };
+$('dubTo').value = LANG === 'en' ? 'es' : 'en'; fillDubVoices();
+
+// ---------- máscaras de persona más estables ----------
+function refineMasks(all, w, h) {
+  const px = w * h, n = Math.floor(all.length / px); if (!n) return;
+  const prev = new Float32Array(px);
+  for (let k = 0; k < n; k++) {
+    const o = k * px;
+    for (let i = 0; i < px; i++) {
+      let m = all[o + i] / 255;
+      m = k ? 0.65 * m + 0.35 * prev[i] : m;            // suavizado en el tiempo: menos parpadeo
+      prev[i] = m;
+      const c = Math.max(0, Math.min(1, (m - 0.3) / 0.4)); // bordes más definidos
+      all[o + i] = Math.round(c * c * (3 - 2 * c) * 255);
+    }
+  }
+}
+
+// ---------- ajustes de IA ----------
+$('falKey').value = store.get('falKey', '');
+$('falSave').onclick = () => { store.set('falKey', $('falKey').value.trim()); toast(tr('Clave guardada.')); };
+async function paintModels() {
+  const rows = [];
+  if (MAI) { try { const st = await MAI.status(); rows.push(['mus', tr('Música IA en el teléfono'), st.ready ? `${Math.round(st.bytes / 1048576)} MB` : tr('No descargado'), st.ready || st.bytes > 0]); } catch {} }
+  const kok = await AI.isCached(AI.MODEL_URLS.kokoro); rows.push(['voz', tr('Voces naturales'), kok ? '295 MB' : tr('No descargado'), kok]);
+  let tjs = false; try { tjs = (await (await caches.open('transformers-cache')).keys()).length > 0; } catch {}
+  rows.push(['tjs', tr('Subtítulos, visión y mejora de fotos'), tjs ? tr('Descargado') : tr('No descargado'), tjs]);
+  $('aiModels').innerHTML = rows.map(([k, n, sz, del]) => `<div class="aiRow"><span>${esc(n)} · <span class="muted">${esc(sz)}</span></span>${del ? `<button type="button" class="small" data-del="${k}">${esc(tr('Borrar'))}</button>` : ''}</div>`).join('');
+}
+$('aiModels').onclick = async e => {
+  const b = e.target.closest('[data-del]'); if (!b) return;
+  const k = b.dataset.del;
+  if (k === 'mus' && MAI) await MAI.remove();
+  if (k === 'voz') await AI.uncache(AI.MODEL_URLS.kokoro);
+  if (k === 'tjs') { try { await caches.delete('transformers-cache'); } catch {} }
+  paintModels();
+};
+$('setBtn').addEventListener('click', paintModels);
