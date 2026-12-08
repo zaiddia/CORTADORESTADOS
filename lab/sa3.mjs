@@ -1,6 +1,5 @@
 // Prueba del flujo de música IA (igual al de Java) con onnxruntime-node.
 import * as ort from 'onnxruntime-node';
-import { GemmaTokenizer } from '@huggingface/transformers';
 import fs from 'node:fs';
 const BASE = 'https://huggingface.co/lsb/stable-audio-3-small-music-onnx/resolve/main/';
 const D = 'sa3'; fs.mkdirSync(D, { recursive: true });
@@ -10,12 +9,10 @@ for (const g of ['text_encoder_q4', 'number_conditioner', 'dit_q4', 'decoder_q4'
   await get(`onnx/${g}.onnx`, `${D}/${g}.onnx`);
   try { await get(`onnx/${g}_chunks.json`, `${D}/${g}_chunks.json`); const m = JSON.parse(fs.readFileSync(`${D}/${g}_chunks.json`)); for (const it of (m.chunks || m.files || [])) await get(`onnx/${it.name || it.path}`, `${D}/${it.name || it.path}`); console.log(g, 'chunks', JSON.stringify(m).slice(0, 300)); } catch (e) { console.log(g, 'sin chunks', e.message); }
 }
-await get('tokenizer/tokenizer.json', `${D}/tokenizer.json`); await get('tokenizer/tokenizer_config.json', `${D}/tokenizer_config.json`);
-console.log('descarga', (Date.now() - t0) / 1000, 's', fs.readdirSync(D));
-const tok = new GemmaTokenizer(JSON.parse(fs.readFileSync(`${D}/tokenizer.json`)), JSON.parse(fs.readFileSync(`${D}/tokenizer_config.json`)));
-const prompt = process.argv[2] || 'latin reggaeton, dembow rhythm, 808 bass, marimba lead, party, 94 BPM, instrumental, no vocals, high quality, stereo';
+console.log('descarga', (Date.now() - t0) / 1000, 's', fs.readdirSync(D).length, 'archivos');
+const tk = JSON.parse(fs.readFileSync(process.argv[2]));
 const seconds = +(process.argv[3] || 12), steps = 8, seed = 1234;
-const enc = await tok(prompt, { padding: 'max_length', truncation: true, max_length: 256 });
+const enc = { input_ids: { data: tk.ids }, attention_mask: { data: tk.mask } };
 const opt = { intraOpNumThreads: 4, graphOptimizationLevel: 'all' };
 const open = async g => { const s = await ort.InferenceSession.create(`${D}/${g}.onnx`, opt); console.log(g, 'in', s.inputNames, 'out', s.outputNames); return s; };
 let t1 = Date.now();

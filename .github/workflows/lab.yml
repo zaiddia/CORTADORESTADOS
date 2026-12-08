@@ -12,15 +12,21 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - name: Probar Stable Audio 3 Small (ONNX)
+      - name: Probar mejora de fotos y Stable Audio 3 Small (ONNX Runtime 1.22, igual que Android)
         working-directory: lab
         run: |
+          mkdir -p tokdir && (cd tokdir && npm init -y >/dev/null && npm i @huggingface/transformers@4.3.2 2>&1 | tail -2)
           npm init -y >/dev/null
-          ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm i onnxruntime-node@1.22.0 @huggingface/transformers@4.3.2 sharp 2>&1 | tail -5
-          node upscale.mjs small.jpg 2>&1 | tail -8; node upscale.mjs small2.jpg 2>&1 | tail -8
-          node sa3.mjs "latin reggaeton, dembow rhythm, 808 bass, marimba lead, party, 94 BPM, instrumental, no vocals, high quality, stereo" 12 reggaeton 2>&1 | tail -40
-          node sa3.mjs "romantic ballad, nylon guitar arpeggios, soft piano, strings, emotional, 70 BPM, instrumental, no vocals, high quality, stereo" 12 romantica 2>&1 | tail -15
-          node sa3.mjs "upbeat happy pop, bright piano, plucked guitar, claps, catchy melody, 118 BPM, instrumental, no vocals, high quality, stereo" 12 pop 2>&1 | tail -15
+          ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm i onnxruntime-node@1.22.0 sharp 2>&1 | tail -3
+          node upscale.mjs small.jpg 2>&1 | tail -4; node upscale.mjs small2.jpg 2>&1 | tail -4
+          for k in reggaeton romantica pop; do
+            case $k in
+              reggaeton) P="latin reggaeton, dembow rhythm, 808 bass, marimba lead, party, 94 BPM, instrumental, no vocals, high quality, stereo";;
+              romantica) P="romantic ballad, nylon guitar arpeggios, soft piano, strings, emotional, 70 BPM, instrumental, no vocals, high quality, stereo";;
+              pop) P="upbeat happy pop, bright piano, plucked guitar, claps, catchy melody, 118 BPM, instrumental, no vocals, high quality, stereo";;
+            esac
+            (cd tokdir && node ../tok.mjs "$P" > ../ids_$k.json) && node sa3.mjs ids_$k.json 12 $k 2>&1 | tail -22
+          done
       - name: Subir resultados
         if: always()
         env: { GH_TOKEN: "${{ github.token }}" }
@@ -35,7 +41,7 @@ jobs:
       - name: Preparar sitio
         run: |
           git fetch -q origin dev && git checkout -q origin/dev -- www
-          mkdir -p lab/site && cp -r www/js lab/site/js && cp lab/persona.webm lab/site/ && echo '<!doctype html><title>lab</title>' > lab/site/blank.html
+          mkdir -p lab/site && cp -r www/js lab/site/js && cp lab/vis.webm lab/site/ && echo '<!doctype html><title>lab</title>' > lab/site/blank.html
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - name: Probar IA en el navegador
