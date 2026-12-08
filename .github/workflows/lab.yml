@@ -1,18 +1,41 @@
-name: Laboratorio modelos
+name: lab
 on:
   push:
     branches: [lab]
-permissions:
-  contents: write
 jobs:
-  modelos:
+  musica:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v5
-      - run: |
-          mkdir -p modelos
-          curl -sfL -o modelos/selfie_segmenter.tflite https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite
-          curl -sfL -o modelos/selfie_segmenter_landscape.tflite https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter_landscape/float16/latest/selfie_segmenter_landscape.tflite
-          ls -la modelos
-          git config user.name zaiddia; git config user.email zaiddia@users.noreply.github.com
-          git add modelos && git commit -m "Modelos de segmentación" && git push
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Probar Stable Audio 3 Small (ONNX)
+        working-directory: lab
+        run: |
+          npm init -y >/dev/null
+          npm i onnxruntime-node@1.22.0 @huggingface/transformers@4.3.2 >/dev/null 2>&1
+          node sa3.mjs "latin reggaeton, dembow rhythm, 808 bass, marimba lead, party, 94 BPM, instrumental, no vocals, high quality, stereo" 12 reggaeton 2>&1 | tail -40
+          node sa3.mjs "romantic ballad, nylon guitar arpeggios, soft piano, strings, emotional, 70 BPM, instrumental, no vocals, high quality, stereo" 12 romantica 2>&1 | tail -15
+          node sa3.mjs "upbeat happy pop, bright piano, plucked guitar, claps, catchy melody, 118 BPM, instrumental, no vocals, high quality, stereo" 12 pop 2>&1 | tail -15
+      - uses: actions/upload-artifact@v4
+        with: { name: musica, path: lab/out }
+  navegador:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preparar sitio
+        run: |
+          git fetch -q origin dev && git checkout -q origin/dev -- www
+          mkdir -p lab/site && cp -r www/js lab/site/js && cp lab/persona.mp4 lab/small.jpg lab/small2.jpg lab/site/ && echo '<!doctype html><title>lab</title>' > lab/site/blank.html
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Probar IA en el navegador
+        working-directory: lab
+        run: |
+          pip install -q playwright && python -m playwright install --with-deps chromium >/dev/null 2>&1
+          python browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: navegador, path: lab/out }
