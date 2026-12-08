@@ -1,7 +1,7 @@
 import { tr } from './i18n.js';
 // Subtítulos automáticos (Whisper en el teléfono) y capas gráficas: logo, «1/3», subtítulos y mensaje final.
 
-const TJS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.web.min.js';
+const TJS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js';
 export const ASR_MODELS = {
   base: { id: 'onnx-community/whisper-base_timestamped', label: 'Estándar (descarga ~80 MB)' },
   small: { id: 'onnx-community/whisper-small_timestamped', label: 'Máxima (descarga ~250 MB)' }

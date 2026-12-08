@@ -1,7 +1,7 @@
 // Funciones de IA: voces naturales, música generativa (teléfono y nube), visión (momentos clave) y mejora de fotos.
 // Los modelos se descargan una sola vez y quedan guardados en el teléfono.
 
-const TJS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.web.min.js';
+const TJS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js';
 const MPA = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-audio@1.3.0';
 const KOKORO = 'https://huggingface.co/litert-community/Kokoro-82M/resolve/main/kokoro_int8_gpu_fp16.litertlm';
 const CACHE = 'cortador-modelos-v1';
