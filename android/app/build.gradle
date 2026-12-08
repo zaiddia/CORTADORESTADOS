@@ -49,7 +49,7 @@ android {
     }
     packaging {
         // el descargador necesita sus librerías nativas extraídas
-        jniLibs { useLegacyPackaging = true }
+        jniLibs { useLegacyPackaging = true; pickFirsts += ['**/libc++_shared.so'] }
     }
     buildTypes {
         debug {
@@ -70,6 +70,8 @@ dependencies {
     implementation "com.google.mlkit:translate:17.0.3"
     implementation "com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1"
     implementation "com.google.mlkit:genai-prompt:1.0.0-beta5"
+    // música con IA en el teléfono (Stable Audio 3 Small, ONNX)
+    implementation "com.microsoft.onnxruntime:onnxruntime-android:1.22.0"
     // descargador de enlaces (yt-dlp), solo en la versión completa
     fullImplementation "io.github.junkfood02.youtubedl-android:library:0.18.1"
     fullImplementation "io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1"

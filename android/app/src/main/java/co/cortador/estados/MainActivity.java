@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(WhatsAppStatusPlugin.class);
         registerPlugin(DownloaderPlugin.class);
+        registerPlugin(MusicAIPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
     }
