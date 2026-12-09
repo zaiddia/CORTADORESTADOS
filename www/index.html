@@ -462,10 +462,12 @@ button:disabled{opacity:.5;cursor:default}
   .sheet .dots i{width:22px;height:6px;border-radius:9px;background:var(--line)}.sheet .dots i.done{background:var(--accent)}
   </style>
   <section class="card" id="results" hidden>
+    <div class="resActs"><button type="button" class="small" id="resNew">✂️ Cortar otro archivo</button><button type="button" class="small" id="resRedo">⚙️ Cambiar ajustes</button></div>
     <h2 id="resTitle">Vista previa de tus estados</h2>
     <p class="muted" id="resHelp"></p>
     <div class="row"><button class="primary" id="queueBtn" type="button">Publicar todas en orden</button><button id="shareAll" type="button">Compartir todas juntas</button></div>
     <div class="parts" id="parts"></div>
+    <div class="resActs bottom"><button type="button" class="primary" id="resNew2">✂️ Cortar otro archivo</button><button type="button" id="resRedo2">⚙️ Cambiar ajustes</button></div>
   </section>
 
   <section class="card" id="statsCard" hidden>
@@ -534,12 +536,19 @@ button:disabled{opacity:.5;cursor:default}
     <label>O elige un estilo</label>
     <div class="idlist" id="musStyles" style="grid-template-columns:repeat(auto-fill,minmax(140px,1fr))"></div>
     <div class="genBox">
-      <h3>🤖 Canción con IA generativa</h3>
-      <p class="muted">Usa la descripción de arriba (o el estilo elegido) para crear audio nuevo con un modelo de IA.</p>
-      <details style="margin-top:4px"><summary class="muted" style="cursor:pointer">🎤 Con voz y letra (solo en la nube)</summary><textarea id="musLyrics" rows="4" placeholder="[Verse]&#10;Llegó la oferta que esperabas…&#10;[Chorus]&#10;…"></textarea></details>
-      <div class="row"><button type="button" class="small native-only" id="musPhone">📱 Crear en el teléfono</button><button type="button" class="small" id="musCloud">☁️ Crear en la nube</button><button type="button" class="small" id="musGenStop" hidden>Detener</button></div>
-      <p class="muted" style="margin:4px 0 0"><b>Teléfono:</b> gratis y privado; la primera vez descarga ~680 MB y cada canción tarda unos minutos. <b>Nube:</b> calidad de estudio, con voz si escribes letra; usa tu cuenta de fal.ai (unos USD 0,01 por 30 s).</p>
-      <div class="bar" id="musGenBar" hidden><i></i></div>
+      <h3>🤖 Canción con IA generativa (gratis)</h3>
+      <p class="muted">Usa la descripción de arriba (o el estilo elegido).</p>
+      <div class="genOpt">
+        <b>📱 En tu teléfono</b>
+        <span class="muted">Gratis e ilimitado, sin internet después de la primera descarga (~680 MB). Cada canción tarda 1 a 3 minutos.</span>
+        <div class="row" style="margin-top:6px"><button type="button" class="primary small native-only" id="musPhone">Crear en el teléfono</button><button type="button" class="small" id="musGenStop" hidden>Detener</button></div>
+        <div class="bar" id="musGenBar" hidden><i></i></div>
+      </div>
+      <div class="genOpt">
+        <b>✨ Con Gemini (con voz y letra)</b>
+        <span class="muted">Gratis con tu cuenta de Google en la app Gemini. Copiamos la descripción lista; pégala en Gemini, descarga la canción y tráela aquí.</span>
+        <div class="row" style="margin-top:6px"><button type="button" class="small" id="musGemini">Abrir Gemini</button><button type="button" class="small" id="musImport">⬇️ Traer la canción</button><input type="file" id="musImportFile" accept="audio/*,video/*" hidden></div>
+      </div>
     </div>
     <audio id="musPrev" controls hidden style="width:100%;margin-top:10px"></audio>
     <div class="row"><button type="button" class="small" id="musAgain" hidden>🔄 Otra versión</button><button class="primary" type="button" id="musUse" disabled>Usar esta</button><button type="button" id="musClose">Cerrar</button></div>
@@ -632,7 +641,7 @@ button:disabled{opacity:.5;cursor:default}
       <h3>Tus archivos no salen de tu teléfono</h3>
       <p>Cortar, subtitular, traducir, mejorar audio e imagen, quitar fondos y crear música se hace en tu teléfono. La app no tiene cuentas ni servidores propios y no recopila datos personales ni estadísticas de uso.</p>
       <h3>Cuándo se usa internet</h3>
-      <p>Para descargar una vez los modelos de subtítulos y de traducción, para el descargador de enlaces (solo en la versión completa) y para abrir WhatsApp. Las estadísticas de «Mis estadísticas» se guardan solo en este teléfono.</p>
+      <p>Para descargar una vez los modelos de subtítulos y de traducción, para el descargador de enlaces (solo en la versión completa) y para abrir WhatsApp. Si guardas tu clave de Gemini, los textos que conviertas en voz, tus ideas y el doblaje se envían a Google para procesarlos. Las estadísticas de «Mis estadísticas» se guardan solo en este teléfono.</p>
       <h3>Permisos</h3>
       <ul>
         <li><b>Fotos, videos y audio:</b> solo los archivos que tú eliges.</li>
@@ -684,9 +693,10 @@ button:disabled{opacity:.5;cursor:default}
       <div class="row" style="margin-top:6px"><button type="button" class="small" id="setIcon">🎨 Usar el ícono de este color</button></div>
     </div>
     <div class="setSec"><h3>Inteligencia artificial</h3>
-      <label for="falKey">Clave de fal.ai para música en la nube</label>
-      <div class="row" style="margin-top:4px"><input id="falKey" type="password" autocomplete="off" placeholder="fal_…" style="flex:1"><button type="button" class="small" id="falSave">Guardar</button></div>
-      <p class="muted" style="margin:4px 0 0">Crea una cuenta en fal.ai, recarga saldo y copia tu clave (API key). Se guarda solo en este teléfono.</p>
+      <label for="gemKey">Clave gratuita de Gemini (voces e ideas con IA)</label>
+      <div class="row" style="margin-top:4px"><input id="gemKey" type="password" autocomplete="off" placeholder="AIza…" style="flex:1"><button type="button" class="small" id="gemSave">Guardar</button><button type="button" class="small" id="gemTest">Probar</button></div>
+      <p class="muted" style="margin:4px 0 0">Entra a <b>aistudio.google.com/apikey</b> con tu cuenta de Google y toca «Create API key». Es gratis y no pide tarjeta; el plan gratuito permite pocas voces al día. Se guarda solo en este teléfono.</p>
+      <p class="toast" id="gemMsg"></p>
       <label style="margin-top:12px">Modelos descargados</label>
       <div id="aiModels" class="muted"></div>
     </div>
@@ -709,7 +719,7 @@ button:disabled{opacity:.5;cursor:default}
     <div class="who"><span class="muted">Creada por</span><b data-notr>zaiddia</b><span class="muted">Idea, diseño y desarrollo</span></div>
     <p class="muted">Corta, mejora y publica tus videos y canciones en los estados. Todo se procesa en tu teléfono: tus archivos no se suben a ningún servidor.</p>
     <details style="text-align:left;margin-top:10px"><summary class="muted" style="cursor:pointer">Tecnología de código abierto</summary>
-      <ul data-notr><li>FFmpeg (LGPL) · ffmpeg.wasm</li><li>yt-dlp · youtubedl-android</li><li>Whisper · Transformers.js</li><li>MediaPipe · ML Kit · Media3</li><li>Capacitor · Fuente Rubik (OFL)</li><li>Powered by Stability AI — Stable Audio 3 Small (Stability AI Community License) · T5Gemma (Gemma Terms of Use)</li><li>Kokoro-82M (Apache 2.0) · MediaPipe Tasks</li><li>Real-ESRGAN (BSD-3) · CLIP (MIT) · ACE-Step 1.5 vía fal.ai</li></ul>
+      <ul data-notr><li>FFmpeg (LGPL) · ffmpeg.wasm</li><li>yt-dlp · youtubedl-android</li><li>Whisper · Transformers.js</li><li>MediaPipe · ML Kit · Media3</li><li>Capacitor · Fuente Rubik (OFL)</li><li>Powered by Stability AI — Stable Audio 3 Small (Stability AI Community License) · T5Gemma (Gemma Terms of Use)</li><li>Kokoro-82M (Apache 2.0) · MediaPipe Tasks</li><li>Real-ESRGAN (BSD-3) · CLIP (MIT) · Google Gemini API (voces e ideas, opcional)</li></ul>
     </details>
     <p class="muted" style="margin-top:12px">© 2026 · Hecho con ❤️</p>
     <div class="row" style="justify-content:center"><button type="button" class="small" id="aboutShare">Compartir la app</button><button type="button" class="primary" id="aboutClose">Cerrar</button></div>

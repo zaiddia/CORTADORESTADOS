@@ -85,6 +85,21 @@ public class WhatsAppStatusPlugin extends Plugin {
         handleIncoming(intent);
     }
 
+    /** Abre un enlace en la app que corresponda (por ejemplo, Gemini) o en el navegador. */
+    @PluginMethod
+    public void openUrl(PluginCall call) {
+        String url = call.getString("url");
+        String pkg = call.getString("package");
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url)); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (pkg != null) {
+                Intent p = getContext().getPackageManager().getLaunchIntentForPackage(pkg);
+                if (p != null) { p.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); getContext().startActivity(p); call.resolve(); return; }
+            }
+            getContext().startActivity(i); call.resolve();
+        } catch (Exception e) { call.reject(e.getMessage()); }
+    }
+
     private static final String[] ICONS = {"aurora", "whatsapp", "ocean", "violet", "sunset", "rose", "gold"};
 
     /** Cambia el ícono de la app activando el alias del color elegido. */

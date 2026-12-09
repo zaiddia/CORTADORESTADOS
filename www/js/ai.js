@@ -81,23 +81,73 @@ export async function phoneMusic(plugin, { prompt, seconds = 20, seed, onProgres
   const ids = Array.from(enc.input_ids.data, Number), mask = Array.from(enc.attention_mask.data, Number);
   return plugin.generate({ ids, mask, seconds: Math.max(5, Math.min(47, seconds)), steps: 8, seed: seed ?? Math.floor(Math.random() * 1e8) });
 }
-/** Música en la nube con ACE-Step 1.5 (fal.ai). Devuelve Uint8Array del audio. */
-export async function cloudMusic({ key, prompt, lyrics, seconds = 30, bpm, http }) {
-  const body = { prompt: prompt.slice(0, 500), lyrics: (lyrics && lyrics.trim()) || '[Instrumental]', duration: Math.max(10, Math.min(240, Math.round(seconds))), thinking: false };
-  if (bpm) body.bpm = Math.round(bpm);
-  const headers = { Authorization: `Key ${key}`, 'Content-Type': 'application/json' };
-  let data;
-  if (http) { const r = await http.request({ method: 'POST', url: 'https://fal.run/fal-ai/ace-step-1.5', headers, data: body, connectTimeout: 30000, readTimeout: 300000 }); if (r.status >= 400) throw new Error(cloudErr(r.status, r.data)); data = typeof r.data === 'string' ? JSON.parse(r.data) : r.data; }
-  else { const r = await fetch('https://fal.run/fal-ai/ace-step-1.5', { method: 'POST', headers, body: JSON.stringify(body) }); if (!r.ok) throw new Error(cloudErr(r.status, await r.text())); data = await r.json(); }
-  const url = (data.audio && data.audio.url) || (data.audios && data.audios[0] && data.audios[0].url);
-  if (!url) throw new Error('respuesta sin audio');
-  if (http) { const r = await http.request({ method: 'GET', url, responseType: 'blob', readTimeout: 120000 }); const bin = atob(r.data); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return { bytes: out, url, bpm: data.bpm }; }
-  return { bytes: new Uint8Array(await (await fetch(url)).arrayBuffer()), url, bpm: data.bpm };
+// ---------- Gemini (gratis con clave de Google AI Studio) ----------
+const GAPI = 'https://generativelanguage.googleapis.com/v1beta';
+export const GEM_VOICES = [['Kore', 'Kore (firme)'], ['Aoede', 'Aoede (ligera)'], ['Leda', 'Leda (juvenil)'], ['Sulafat', 'Sulafat (cálida)'], ['Achernar', 'Achernar (suave)'],
+  ['Puck', 'Puck (alegre)'], ['Charon', 'Charon (informativa)'], ['Fenrir', 'Fenrir (entusiasta)'], ['Orus', 'Orus (firme)'], ['Gacrux', 'Gacrux (madura)']];
+const TTS_MODELS = ['gemini-2.5-flash-preview-tts', 'gemini-3.1-flash-tts-preview'];
+const TEXT_MODELS = ['gemini-3.1-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
+class GemError extends Error { constructor(msg, code) { super(msg); this.code = code; } }
+async function gemPost(url, key, body) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body) });
+  const txt = await r.text(); let j = null; try { j = JSON.parse(txt); } catch {}
+  if (!r.ok) {
+    const m = (j && j.error && j.error.message) || txt.slice(0, 160);
+    if (r.status === 429) throw new GemError('límite gratuito de hoy alcanzado', 429);
+    if (r.status === 400 && /API key/i.test(m)) throw new GemError('clave no válida', 401);
+    if (r.status === 403) throw new GemError('clave no válida o sin permiso', 403);
+    throw new GemError(m, r.status);
+  }
+  return j;
 }
-function cloudErr(status, d) {
-  if (status === 401 || status === 403) return 'clave no válida';
-  if (status === 402) return 'sin saldo en la cuenta de fal.ai';
-  return `error ${status}: ${String(typeof d === 'string' ? d : JSON.stringify(d)).slice(0, 120)}`;
+function pcmToWav(b64, rate = 24000) {
+  const bin = atob(b64), n = bin.length >> 1, s = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v >= 32768) v -= 65536; s[i] = v / 32768; }
+  return { samples: s, rate };
+}
+/** Voz con Gemini TTS. Devuelve {wav, dur, samples, rate}. Lanza GemError(429) si se acabó la cuota gratuita. */
+export async function geminiSpeak(key, text, voice = 'Kore', style = '') {
+  let lastErr = null;
+  for (const model of TTS_MODELS) {
+    try {
+      const j = await gemPost(`${GAPI}/models/${model}:generateContent`, key, {
+        contents: [{ parts: [{ text: style ? `${style}: ${text}` : text }] }],
+        generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } }
+      });
+      const part = j.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
+      if (!part) throw new GemError('respuesta sin audio', 500);
+      const rate = +(/rate=(\d+)/.exec(part.inlineData.mimeType || '') || [0, 24000])[1];
+      const { samples } = pcmToWav(part.inlineData.data, rate);
+      return { wav: wavMono(samples, rate), dur: samples.length / rate, samples, rate };
+    } catch (e) { lastErr = e; if (e.code === 401 || e.code === 403) throw e; }
+  }
+  throw lastErr;
+}
+/** Texto con Gemini (gratis). */
+export async function geminiText(key, prompt) {
+  let lastErr = null;
+  for (const model of TEXT_MODELS) {
+    try {
+      const j = await gemPost(`${GAPI}/models/${model}:generateContent`, key, { contents: [{ parts: [{ text: prompt }] }] });
+      const t = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
+      if (t) return t;
+    } catch (e) { lastErr = e; if (e.code === 401 || e.code === 403 || e.code === 429) throw e; }
+  }
+  throw lastErr || new GemError('sin respuesta', 500);
+}
+/** Traduce una lista de frases con Gemini, conservando el orden. */
+export async function geminiTranslate(key, texts, from, to) {
+  const names = { es: 'español', pt: 'portugués de Brasil', en: 'inglés', fr: 'francés', it: 'italiano', de: 'alemán' };
+  const out = await geminiText(key, `Traduce cada línea del ${names[from] || from} al ${names[to] || to}, de forma natural y breve para narrar en un video. Devuelve SOLO un arreglo JSON de cadenas, en el mismo orden y con la misma cantidad de elementos.\n${JSON.stringify(texts)}`);
+  const m = /\[[\s\S]*\]/.exec(out); const arr = m ? JSON.parse(m[0]) : null;
+  if (!Array.isArray(arr) || arr.length !== texts.length) throw new GemError('traducción incompleta', 500);
+  return arr.map(String);
+}
+/** Prompt listo para pegar en la app Gemini y crear una canción. */
+export function geminiSongPrompt(style, desc, seconds, lang = 'es') {
+  const s = STYLE_EN[style] || '';
+  const L = { es: 'Crea una canción', pt: 'Crie uma música', en: 'Create a song' }[lang] || 'Crea una canción';
+  return `${L}: ${desc || s}. ${s ? 'Style: ' + s + '. ' : ''}${seconds ? `~${Math.round(seconds)} s. ` : ''}${lang === 'en' ? 'Lyrics in English.' : lang === 'pt' ? 'Letra em português.' : 'Letra en español.'}`;
 }
 
 // ---------- visión: qué tan «buena» se ve cada escena (CLIP) ----------

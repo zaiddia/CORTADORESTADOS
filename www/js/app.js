@@ -1208,7 +1208,15 @@ async function makeVoice(text, voice, rate) {
   const key = [text, voice, rate].join('|');
   if (!voiceCache.has(key)) {
     setStatus('Creando la voz en off…', null);
-    if (String(voice || '').startsWith('nat:')) {
+    if (String(voice || '').startsWith('gem:')) {
+      try {
+        const r = await AI.geminiSpeak(gemKey(), text, voice.slice(4));
+        voiceCache.set(key, { bytes: r.wav, url: URL.createObjectURL(new Blob([r.wav], { type: 'audio/wav' })) });
+      } catch (e) {
+        if (e.code === 429 || e.code === 401 || e.code === 403) { toast(tr('Gemini: # Uso una voz natural del teléfono.').replace('#', e.message + '.')); return makeVoice(text, 'nat:' + (AI.NAT_VOICES[LANG] || AI.NAT_VOICES.es)[0][0], rate); }
+        throw e;
+      }
+    } else if (String(voice || '').startsWith('nat:')) {
       const r = await AI.natSpeak(text, voice.slice(4), rate || 1, p => setStatus(tr('Descargando las voces naturales… #').replace('#', Math.round(p * 100) + '%'), p));
       voiceCache.set(key, { bytes: r.wav, url: URL.createObjectURL(new Blob([r.wav], { type: 'audio/wav' })) });
     } else {
@@ -1236,7 +1244,8 @@ async function fillVoices() {
   try {
     const r = await WA.ttsVoices({ lang: LANG });
     const natOpts = langs => langs.map(l => `<optgroup label="${esc(tr('Voces naturales (IA)'))} · ${l.toUpperCase()}">` + AI.NAT_VOICES[l].map(([id, n]) => `<option value="nat:${id}">✨ ${esc(n)}</option>`).join('') + '</optgroup>').join('');
-    const opts = '<option value="">Predeterminada</option>' + natOpts([LANG, ...['es', 'pt', 'en'].filter(x => x !== LANG)]) + (r.voices || []).sort((x, y) => y.quality - x.quality).map(v => `<option value="${esc(v.name)}">${esc(v.locale)} · ${esc(v.name.replace(/^[a-z]{2}-|-language$/g, '').slice(0, 26))}${v.network ? ' (internet)' : ''}</option>`).join('');
+    const gemOpts = gemKey() ? `<optgroup label="${esc(tr('Voces Gemini (gratis con tu clave)'))}">` + AI.GEM_VOICES.map(([id, n]) => `<option value="gem:${id}">🌟 ${esc(n)}</option>`).join('') + '</optgroup>' : '';
+    const opts = '<option value="">Predeterminada</option>' + gemOpts + natOpts([LANG, ...['es', 'pt', 'en'].filter(x => x !== LANG)]) + (r.voices || []).sort((x, y) => y.quality - x.quality).map(v => `<option value="${esc(v.name)}">${esc(v.locale)} · ${esc(v.name.replace(/^[a-z]{2}-|-language$/g, '').slice(0, 26))}${v.network ? ' (internet)' : ''}</option>`).join('');
     document.querySelectorAll('.voiceSel').forEach(sel => { const keep = sel.value; sel.innerHTML = opts; sel.value = keep; });
   } catch {}
 }
@@ -1342,10 +1351,11 @@ $('idClose').onclick = () => { $('ideas').hidden = true; };
 $('idAi').onclick = async () => {
   $('idAiMsg').textContent = 'Pensando…'; $('idAi').disabled = true;
   try {
-    const r = await WA.aiGenerate({ prompt: aiPrompt($('idKind').value, { product: $('idProduct').value, price: $('idPrice').value, business: profile().name }) });
+    const pr = aiPrompt($('idKind').value, { product: $('idProduct').value, price: $('idPrice').value, business: profile().name });
+    const r = gemKey() ? { text: await AI.geminiText(gemKey(), pr) } : await WA.aiGenerate({ prompt: pr });
     const lines = (r.text || '').split('\n').map(x => x.replace(/^[-*\d.)\s]+/, '').trim()).filter(x => x.length > 4).slice(0, 4);
     renderIdeas(lines.map(l => '✨ ' + l)); $('idAiMsg').textContent = '';
-  } catch (e) { $('idAiMsg').textContent = 'La IA del teléfono no está disponible ahora.'; }
+  } catch (e) { $('idAiMsg').textContent = gemKey() ? tr('Gemini: #').replace('#', e.message || e) : tr('La IA del teléfono no está disponible ahora.'); }
   $('idAi').disabled = false;
 };
 
@@ -1560,7 +1570,7 @@ async function autoSave() {
 // ---------- arranque v4 ----------
 fillVoices();
 if (NATIVE) {
-  WA.aiStatus().then(r => { $('idAi').hidden = !(r.status === 'available' || r.status === 'downloadable' || r.status === 'downloading'); }).catch(() => {});
+  WA.aiStatus().then(r => { $('idAi').hidden = !(gemKey() || r.status === 'available' || r.status === 'downloadable' || r.status === 'downloading'); }).catch(() => { $('idAi').hidden = !gemKey(); });
   LN.addListener('localNotificationActionPerformed', async a => {
     const x = a.notification && a.notification.extra; if (!x || !x.agenda) return;
     const it = agStore().find(y => y.id === x.agenda);
@@ -1693,6 +1703,9 @@ import('./musicgen.js').then(M => {
     const text = $('musPrompt').value.trim(); if (!text) { $('musPrompt').focus(); return; }
     let key = M.styleFromText(text);
     // si la IA del teléfono está disponible, ella interpreta la descripción
+    if (!key && gemKey()) {
+      try { const w = (await AI.geminiText(gemKey(), `Elige el estilo musical que mejor encaja. Responde solo con una de estas palabras: ${Object.keys(M.STYLES).join(', ')}.\nDescripción: ${text}`)).toLowerCase(); key = Object.keys(M.STYLES).find(k => w.includes(k)) || null; } catch {}
+    }
     if (!key && NATIVE) {
       try {
         const st = await WA.aiStatus();
@@ -1708,7 +1721,7 @@ import('./musicgen.js').then(M => {
     make();
   };
   $('musClose').onclick = () => { $('musicModal').hidden = true; $('musPrev').pause(); };
-  const genBusy = on => { $('musPhone').disabled = on; $('musCloud').disabled = on; $('musGenStop').hidden = !on; $('musGenBar').hidden = !on; };
+  const genBusy = on => { $('musPhone').disabled = on; $('musGenStop').hidden = !on; $('musGenBar').hidden = !on; };
   const genBar = r => { $('musGenBar').firstElementChild.style.width = (r * 100).toFixed(1) + '%'; };
   const descEnglish = async () => {
     const t = $('musPrompt').value.trim(); if (!t) return '';
@@ -1716,7 +1729,7 @@ import('./musicgen.js').then(M => {
     try { const r = await WA.translate({ texts: [t], from: LANG, to: 'en' }); return r.texts[0] || t; } catch { return t; }
   };
   const useGenerated = async (bytes, mime, label) => {
-    const file = new File([bytes], `musica-ia.${mime.includes('mpeg') ? 'mp3' : 'wav'}`, { type: mime });
+    const file = new File([bytes], `musica-ia.${/mpeg|mp3/.test(mime) ? 'mp3' : /mp4|m4a|aac/.test(mime) ? 'm4a' : /ogg|opus/.test(mime) ? 'ogg' : 'wav'}`, { type: mime });
     const dur = await new Promise(r => { const a = new Audio(); a.onloadedmetadata = () => r(a.duration || 0); a.onerror = () => r(0); a.src = URL.createObjectURL(file); });
     current = { file, duration: dur, name: label };
     const a = $('musPrev'); a.hidden = false; a.src = URL.createObjectURL(file); a.play().catch(() => {});
@@ -1747,19 +1760,17 @@ import('./musicgen.js').then(M => {
     } catch (e) { $('musMsg').textContent = tr('No se pudo crear la música: #').replace('#', e.message || e); }
     finally { if (sub) sub.remove(); genBusy(false); bg.stop(); }
   };
-  $('musCloud').onclick = async () => {
-    const key = store.get('falKey', '');
-    if (!key) { $('musMsg').textContent = tr('Primero guarda tu clave de fal.ai en Ajustes → Inteligencia artificial.'); return; }
-    genBusy(true); genBar(0.1); $('musMsg').textContent = tr('Creando la canción en la nube… (puede tardar un minuto)');
-    let tick = setInterval(() => { const w = parseFloat($('musGenBar').firstElementChild.style.width) || 10; genBar(Math.min(0.92, w / 100 + 0.01)); }, 1000);
-    try {
-      const prompt = AI.musicPrompt(style, await descEnglish(), tempo.bpm).replace(', instrumental, no vocals', $('musLyrics').value.trim() ? ', catchy vocals' : ', instrumental, no vocals');
-      const r = await AI.cloudMusic({ key, prompt, lyrics: $('musLyrics').value, seconds: secsFor(), bpm: tempo.bpm, http: HTTP });
-      const mime = /\.mp3(\?|$)/i.test(r.url) ? 'audio/mpeg' : 'audio/wav';
-      await useGenerated(r.bytes, mime, `${tr('Música IA (nube)')} · ${tr(M.STYLES[style].name)}`);
-      $('musMsg').textContent = tr('¡Lista! Escúchala y toca «Usar esta».');
-    } catch (e) { $('musMsg').textContent = tr('No se pudo crear la música: #').replace('#', e.message || e); }
-    finally { clearInterval(tick); genBar(1); genBusy(false); }
+  $('musGemini').onclick = async () => {
+    const prompt = AI.geminiSongPrompt(style, $('musPrompt').value.trim(), secsFor(), LANG);
+    try { await navigator.clipboard.writeText(prompt); } catch {}
+    $('musMsg').textContent = tr('Descripción copiada. En Gemini toca «Crear música» (o pide «crea una canción»), pega, descarga la canción y vuelve para tocar «Traer la canción».');
+    if (NATIVE) WA.openUrl({ url: 'https://gemini.google.com/app', package: 'com.google.android.apps.bard' }).catch(() => {}); else window.open('https://gemini.google.com/app', '_blank');
+  };
+  $('musImport').onclick = () => $('musImportFile').click();
+  $('musImportFile').onchange = async () => {
+    const f = $('musImportFile').files[0]; $('musImportFile').value = ''; if (!f) return;
+    await useGenerated(new Uint8Array(await f.arrayBuffer()), f.type || 'audio/mpeg', `${tr('Canción de Gemini')} · ${f.name.replace(/\.\w+$/, '').slice(0, 24)}`);
+    $('musMsg').textContent = tr('¡Lista! Escúchala y toca «Usar esta».');
   };
   $('musGenStop').onclick = () => { if (MAI) MAI.cancel(); };
   $('musUse').onclick = () => {
@@ -1914,7 +1925,7 @@ $('dlSave').onclick = async () => {
 };
 
 // ---------------- configuración y acerca de ----------------
-const APP_VERSION = '5.6';
+const APP_VERSION = '5.7';
 const ACCENT_NAMES = { aurora: 'Aurora', whatsapp: 'Verde WhatsApp', ocean: 'Océano', violet: 'Violeta', sunset: 'Atardecer', rose: 'Rosa', gold: 'Dorado' };
 const UI_DEF = { mode: 'dark', accent: 'aurora', design: 'modern', size: 'md', motion: true };
 let UI = { ...UI_DEF, ...store.get('ui', {}) };
@@ -2345,11 +2356,18 @@ async function prepareDub(parts, words) {
   let map = {};
   if (texts.length && from !== to) {
     setStatus(tr('Traduciendo para el doblaje…'), null);
-    const r = await WA.translate({ texts, from, to }); map = Object.fromEntries(texts.map((t, i) => [t, r.texts[i]]));
+    let out = null;
+    if (gemKey()) { try { out = await AI.geminiTranslate(gemKey(), texts, from, to); } catch (e) { console.warn(e); } }
+    if (!out) out = (await WA.translate({ texts, from, to })).texts;
+    map = Object.fromEntries(texts.map((t, i) => [t, out[i]]));
   }
   return { parts: per.map(list => list.map(x => ({ ...x, tr: map[x.text] || x.text }))), voice: $('dubVoice').value };
 }
 async function speakSamples(text, voice) {
+  if (voice.startsWith('gem:')) {
+    try { const r = await AI.geminiSpeak(gemKey(), text, voice.slice(4)); return { data: r.samples, rate: r.rate }; }
+    catch (e) { if (e.code !== 429) throw e; voice = 'nat:' + (AI.NAT_VOICES[$('dubTo').value] || AI.NAT_VOICES.en)[0][0]; toast(tr('Gemini: # Uso una voz natural del teléfono.').replace('#', e.message + '.')); }
+  }
   if (voice.startsWith('nat:')) { const r = await AI.natSpeak(text, voice.slice(4), 1, q => setStatus(tr('Descargando las voces naturales… #').replace('#', Math.round(q * 100) + '%'), null)); return { data: r.samples, rate: r.rate }; }
   const r = await WA.ttsSpeak({ text, voice: voice || null, rate: 1 });
   const buf = await (await fetch(fileSrc(r.path) + '?r=' + Date.now())).arrayBuffer();
@@ -2380,7 +2398,7 @@ async function dubPass(inName, list, dur, outName) {
 function ensureDubVoice() { return $('dubVoice').value || ''; }
 function fillDubVoices() {
   const to = $('dubTo').value, keep = $('dubVoice').value;
-  $('dubVoice').innerHTML = (AI.NAT_VOICES[to] || []).map(([id, n]) => `<option value="nat:${id}">✨ ${esc(n)}</option>`).join('') + `<option value="">${esc(tr('Voz del teléfono'))}</option>`;
+  $('dubVoice').innerHTML = (gemKey() ? AI.GEM_VOICES.map(([id, n]) => `<option value="gem:${id}">🌟 Gemini · ${esc(n)}</option>`).join('') : '') + (AI.NAT_VOICES[to] || []).map(([id, n]) => `<option value="nat:${id}">✨ ${esc(n)}</option>`).join('') + `<option value="">${esc(tr('Voz del teléfono'))}</option>`;
   if ([...$('dubVoice').options].some(o => o.value === keep)) $('dubVoice').value = keep;
 }
 $('dubTo').onchange = fillDubVoices;
@@ -2404,8 +2422,21 @@ function refineMasks(all, w, h) {
 }
 
 // ---------- ajustes de IA ----------
-$('falKey').value = store.get('falKey', '');
-$('falSave').onclick = () => { store.set('falKey', $('falKey').value.trim()); toast(tr('Clave guardada.')); };
+function gemKey() { return store.get('gemKey', ''); }
+$('gemKey').value = gemKey();
+$('gemSave').onclick = () => { store.set('gemKey', $('gemKey').value.trim()); $('gemMsg').textContent = tr('Clave guardada.'); fillVoices(); fillDubVoices(); $('idAi').hidden = !$('gemKey').value.trim() && $('idAi').hidden; };
+$('gemTest').onclick = async () => {
+  const k = $('gemKey').value.trim(); if (!k) { $('gemKey').focus(); return; }
+  store.set('gemKey', k); $('gemMsg').textContent = tr('Probando…');
+  try {
+    const r = await AI.geminiSpeak(k, tr('Hola, así suena la voz.'), 'Kore');
+    const a = new Audio(URL.createObjectURL(new Blob([r.wav], { type: 'audio/wav' }))); a.play().catch(() => {});
+    $('gemMsg').textContent = tr('¡Funciona! Ya puedes elegir las voces Gemini.'); fillVoices(); fillDubVoices();
+  } catch (e) {
+    if (e.code === 429) $('gemMsg').textContent = tr('La clave funciona, pero hoy ya se usó el límite gratuito de voces. Las ideas con IA sí siguen disponibles.');
+    else $('gemMsg').textContent = tr('No funcionó: #').replace('#', e.message || e);
+  }
+};
 async function paintModels() {
   const rows = [];
   if (MAI) { try { const st = await MAI.status(); rows.push(['mus', tr('Música IA en el teléfono'), st.ready ? `${Math.round(st.bytes / 1048576)} MB` : tr('No descargado'), st.ready || st.bytes > 0]); } catch {} }
@@ -2433,3 +2464,28 @@ async function nativeUpscale(file, onP) {
     return new File([bytes], (file.name || 'foto').replace(/\.\w+$/, '') + '-ia.jpg', { type: 'image/jpeg' });
   } finally { sub.remove(); }
 }
+
+// ---------------- resultados: crear otro sin tener que bajar hasta el final ----------------
+function resContext() { return !$('creator').hidden ? 'creator' : !$('products').hidden ? 'products' : 'cut'; }
+function paintResActs() {
+  const c = resContext();
+  const nw = { cut: '✂️ Cortar otro archivo', creator: '➕ Crear otro video', products: '➕ Crear otro estado' }[c];
+  const rd = { cut: '⚙️ Cambiar ajustes y volver a cortar', creator: '⚙️ Cambiar y volver a crear', products: '⚙️ Cambiar y volver a crear' }[c];
+  ['resNew', 'resNew2'].forEach(id => { $(id).textContent = tr(nw); }); ['resRedo', 'resRedo2'].forEach(id => { $(id).textContent = tr(rd); });
+}
+function resNew() {
+  const c = resContext(); $('results').hidden = true;
+  if (c === 'cut') { S.busy = false; $('reset').click(); window.scrollTo({ top: 0, behavior: 'smooth' }); setTimeout(() => $('drop').click(), 250); }
+  else if (c === 'creator') { CR.items = []; if (CR.song && CR.song.auto) { CR.song = null; $('crSongName').textContent = tr('Sin canción'); } crRender(); $('crProg').hidden = true; $('creator').scrollIntoView({ behavior: 'smooth' }); }
+  else { $('prodProg').hidden = true; $('products').scrollIntoView({ behavior: 'smooth' }); }
+}
+function resRedo() {
+  const c = resContext();
+  const el = c === 'cut' ? $('setup') : $(c);
+  if (c === 'cut') { const d = document.querySelector('details.opts'); if (d) d.open = true; }
+  el.scrollIntoView({ behavior: 'smooth' });
+}
+['resNew', 'resNew2'].forEach(id => { $(id).onclick = resNew; });
+['resRedo', 'resRedo2'].forEach(id => { $(id).onclick = resRedo; });
+{ const _rr = renderResults; renderResults = (...a) => { const r = _rr(...a); paintResActs(); setTimeout(() => $('results').scrollIntoView({ behavior: 'smooth', block: 'start' }), 150); return r; }; }
+window.addEventListener('langchange', () => { if (!$('results').hidden) paintResActs(); });

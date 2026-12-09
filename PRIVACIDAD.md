@@ -14,6 +14,7 @@ La app procesa tus videos, canciones y fotos **en tu teléfono**. No tiene cuent
 - Descarga, una sola vez, de los modelos de subtítulos y traducción.
 - Descargador de enlaces (solo en la versión completa, fuera de la Play Store): se conecta al sitio del enlace que tú pegas.
 - Compartir en WhatsApp u otras apps, cuando tú lo pides.
+- Gemini (opcional): si guardas tu propia clave de Google AI Studio, el texto que conviertes en voz, las ideas de texto y las frases del doblaje se envían a la API de Gemini de Google. Sin clave, no se envía nada.
 
 ## Permisos
 | Permiso | Para qué |
