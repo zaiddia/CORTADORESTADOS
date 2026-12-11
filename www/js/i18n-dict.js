@@ -420,5 +420,12 @@ export default [
 ["Gemini: # Uso una voz natural del teléfono.", "Gemini: # Uso uma voz natural do celular.", "Gemini: # Using a natural phone voice instead."],
 ["Gemini: #", "Gemini: #", "Gemini: #"],
 ["Para descargar una vez los modelos de subtítulos y de traducción, para el descargador de enlaces (solo en la versión completa) y para abrir WhatsApp. Si guardas tu clave de Gemini, los textos que conviertas en voz, tus ideas y el doblaje se envían a Google para procesarlos. Las estadísticas de «Mis estadísticas» se guardan solo en este teléfono.", "Para baixar uma vez os modelos de legendas e tradução, para o baixador de links (só na versão completa) e para abrir o WhatsApp. Se você salvar sua chave do Gemini, os textos convertidos em voz, suas ideias e a dublagem são enviados ao Google para processamento. As estatísticas de «Minhas estatísticas» ficam só neste celular.", "To download the caption and translation models once, for the link downloader (full version only) and to open WhatsApp. If you save your Gemini key, text you turn into speech, your ideas and dubbing are sent to Google for processing. «My stats» data stays on this phone only."],
-["Tienda Luna","Loja Luna","Luna Shop"],["Guardar","Salvar","Save"]
+["Tienda Luna","Loja Luna","Luna Shop"],["Guardar","Salvar","Save"],
+["▶ Ver seguidas","▶ Ver em sequência","▶ Play in a row"],["⏸ Detener","⏸ Parar","⏸ Stop"],
+["Ver en cuadrícula","Ver em grade","Grid view"],["Ver una por una","Ver uma por uma","One at a time"],
+["👆 Desliza a los lados para pasar de una parte a otra","👆 Deslize para os lados para passar de uma parte para outra","👆 Swipe sideways to move from one part to the next"],
+["Transparencias","Transparências","Transparency"],["Sólido","Sólido","Solid"],["Equilibrado","Equilibrado","Balanced"],["Cristal","Vidro","Glass"],
+["Sólido se lee mejor al sol; Cristal deja ver el fondo detrás de las tarjetas y menús.","Sólido é mais legível ao sol; Vidro deixa ver o fundo atrás dos cartões e menus.","Solid is easier to read in sunlight; Glass lets the background show through cards and menus."],
+["Gestos para deslizar","Gestos de deslizar","Swipe gestures"],
+["Desliza a los lados para pasar de una parte a otra en la vista previa y de una sección a otra en la app.","Deslize para os lados para passar de uma parte para outra na prévia e de uma seção para outra no app.","Swipe sideways to move between parts in the preview and between sections of the app."]
 ];

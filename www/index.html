@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
-<script>(function(){try{var u=JSON.parse(localStorage.getItem('ui')||'{}'),h=document.documentElement,m=u.mode||'dark';if(m==='auto')m=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';h.dataset.mode=m;if(u.accent&&u.accent!=='aurora')h.dataset.accent=u.accent;if(u.design&&u.design!=='modern')h.dataset.design=u.design;if(u.size==='lg')h.dataset.size='lg';if(u.motion===false)h.dataset.motion='off';if(u.contrast)h.dataset.contrast='high'}catch(e){}})()</script>
+<script>(function(){try{var u=JSON.parse(localStorage.getItem('ui')||'{}'),h=document.documentElement,m=u.mode||'dark';if(m==='auto')m=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';h.dataset.mode=m;if(u.accent&&u.accent!=='aurora')h.dataset.accent=u.accent;if(u.design&&u.design!=='modern')h.dataset.design=u.design;if(u.size==='lg')h.dataset.size='lg';if(u.motion===false)h.dataset.motion='off';if(u.contrast)h.dataset.contrast='high';if(u.glass&&u.glass!=='mid')h.dataset.glass=u.glass}catch(e){}})()</script>
 <style>
 @font-face{font-family:Rubik;font-weight:500;src:url(fonts/rubik-latin-500-normal.woff2) format('woff2')}
 @font-face{font-family:Rubik;font-weight:700;src:url(fonts/rubik-latin-700-normal.woff2) format('woff2')}
@@ -466,7 +466,9 @@ button:disabled{opacity:.5;cursor:default}
     <h2 id="resTitle">Vista previa de tus estados</h2>
     <p class="muted" id="resHelp"></p>
     <div class="row"><button class="primary" id="queueBtn" type="button">Publicar todas en orden</button><button id="shareAll" type="button">Compartir todas juntas</button></div>
+    <div class="partsBar" id="partsBar" hidden><span id="partsPos">1 / 1</span><div class="dots" id="partsDots"></div><button type="button" class="small" id="playChain">▶ Ver seguidas</button><button type="button" class="small iconBtn" id="partsView" aria-label="Ver en cuadrícula">▦</button></div>
     <div class="parts" id="parts"></div>
+    <p class="muted swipeHint" id="swipeHint" hidden>👆 Desliza a los lados para pasar de una parte a otra</p>
     <div class="resActs bottom"><button type="button" class="primary" id="resNew2">✂️ Cortar otro archivo</button><button type="button" id="resRedo2">⚙️ Cambiar ajustes</button></div>
   </section>
 
@@ -681,6 +683,10 @@ button:disabled{opacity:.5;cursor:default}
       </div>
       <label class="chk"><input type="checkbox" id="setBig"><span>Letra grande<small>Textos más grandes y fáciles de leer.</small></span></label>
       <label class="chk"><input type="checkbox" id="setContrast"><span>Alto contraste<small>Textos y bordes más marcados.</small></span></label>
+      <label style="margin-top:10px">Transparencias</label>
+      <div class="seg-ctl" id="setGlass"><button type="button" data-v="solid">Sólido</button><button type="button" data-v="mid">Equilibrado</button><button type="button" data-v="glass">Cristal</button></div>
+      <p class="muted" style="margin-top:6px">Sólido se lee mejor al sol; Cristal deja ver el fondo detrás de las tarjetas y menús.</p>
+      <label class="chk"><input type="checkbox" id="setSwipe" checked><span>Gestos para deslizar<small>Desliza a los lados para pasar de una parte a otra en la vista previa y de una sección a otra en la app.</small></span></label>
       <label class="chk"><input type="checkbox" id="setMotion"><span>Animaciones<small>Apágalas si tu teléfono va lento.</small></span></label>
     </div>
     <div class="setSec"><h3>General</h3>
