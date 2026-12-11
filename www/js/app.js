@@ -47,8 +47,9 @@ const profile = () => store.get('perfil', {});
 
 // ---------------- motor ffmpeg ----------------
 let ff = null; const lastLog = []; let progressFn = null, logSink = null;
-async function getFF() {
-  if (ff) return ff;
+let ffLoading = null;
+function getFF() { return ffLoading || (ffLoading = loadFF().catch(e => { ffLoading = null; ff = null; throw e; })); }
+async function loadFF() {
   setStatus('Preparando el motor de video…', null);
   ff = new FFmpeg();
   ff.on('log', ({ message }) => {
@@ -132,7 +133,7 @@ $('reset').onclick = () => { if (S.busy) return; S.src = null; $('setup').hidden
 let media = null, analyzeToken = 0;
 async function loadSource(o) {
   o.kind = ((o.mime || '').startsWith('audio') || AUDIO_RE.test(o.name)) ? 'audio' : 'video';
-  Object.assign(S, { src: o, env: null, hasAudio: true, analyzed: false, vf: null, vfKey: '' }); S.words.clear();
+  Object.assign(S, { src: o, env: null, hasAudio: true, analyzed: false, vf: null, vfKey: '', kf: null, fps: 0 }); S.words.clear();
   for (const id of ['products', 'profile', 'pick', 'results']) $(id).hidden = true;
   $('setup').hidden = false; $('prog').hidden = true;
   $('fname').textContent = o.name;
@@ -170,6 +171,7 @@ async function analyze(onlyDuration) {
     if (d && !S.src.duration) S.src.duration = (+d[1]) * 3600 + (+d[2]) * 60 + (+d[3]);
     if (onlyDuration) return;
     S.hasAudio = /Stream #\d+:\d+.*Audio:/.test(log);
+    { const r = /Video:.*?, ([\d.]+) (?:fps|tbr),/.exec(log); if (r && +r[1] > 1 && +r[1] < 241) S.fps = +r[1]; }
     if (code === 0 && S.hasAudio) {
       const raw = await f.readFile('env.raw'); await f.deleteFile('env.raw');
       const env = A.envelope(new Float32Array(raw.buffer, raw.byteOffset, Math.floor(raw.byteLength / 4)), 2000);
@@ -276,7 +278,36 @@ function syncInputs() { $('start').value = fmt1(S.start); $('end').value = fmt1(
 $('fullBtn').onclick = () => { S.start = 0; S.end = S.src.duration; syncInputs(); layoutScrub(); updatePlan(); };
 
 // ---------------- plan de cortes ----------------
-function segLen() { return (S.src.kind === 'video' && S.mode === 'fast') ? S.limit - SAFETY : S.limit; }
+function segLen() { return (S.src.kind === 'video' && S.mode === 'fast') ? (S.kf && S.kf.length > 1 ? S.limit - 0.15 : S.limit - SAFETY) : S.limit; }
+/** Fotogramas clave del video (en modo rápido solo se puede cortar en ellos sin recomprimir). */
+let kfPending = null;
+function ensureKF(force) {
+  if (kfPending) return kfPending;
+  if (S.kf || (S.busy && !force) || !S.src || S.src.kind !== 'video') return null;
+  return kfPending = (async () => {
+    const f = await getFF(), inp = await mountInputs(), times = [], src = S.src;
+    const prev = logSink; let fps = 0;
+    logSink = m => { const k = /pts_time:\s*([\d.]+)/.exec(m); if (k && /n:\s*\d+/.test(m)) times.push(+k[1]); const r = /, ([\d.]+) fps,/.exec(m); if (r && !fps) fps = +r[1]; };
+    try { await f.exec(['-hide_banner', '-skip_frame', 'nokey', '-i', inp.src, '-map', '0:v:0', '-an', '-vf', 'showinfo', '-f', 'null', '-']); }
+    finally { logSink = prev; }
+    if (S.src !== src) return;
+    S.kf = [...new Set(times.map(t => Math.round(t * 1000) / 1000))].sort((a, b) => a - b); if (fps) S.fps = fps;
+  })().catch(e => { console.warn('kf', e); if (S.src) S.kf = []; }).finally(() => { kfPending = null; if (!S.busy) updatePlan(); });
+}
+/** Ajusta un tiempo al borde de fotograma más cercano (evita medio fotograma repetido o perdido entre partes). */
+function snapFrame(t) { const f = S.fps || (S.src && S.src.fps) || 0; return f > 1 ? Math.round(t * f) / f : Math.round(t * 1000) / 1000; }
+/** Punto de corte: el más silencioso cerca del límite y, si hay, en un cambio de escena. */
+function bestCut(a, b) {
+  let c = quietest(a, b);
+  const cuts = S.vf && S.vf.cuts ? S.vf.cuts.filter(x => x >= a && x <= b) : [];
+  if (cuts.length && S.env && $('smart').checked) {
+    const lv = t => { const i = Math.round(t * A.ENV_HZ); let s = 0, n = 0; for (let k = i - 3; k <= i + 3; k++) if (k >= 0 && k < S.env.length) { s += S.env[k]; n++; } return n ? s / n : 1; };
+    const sc = cuts.reduce((m, x) => lv(x) < lv(m) ? x : m, cuts[0]);
+    if (lv(sc) <= lv(c) * 1.6 + 1e-4) c = sc; // un cambio de plano casi igual de silencioso disimula mejor el paso
+  }
+  return c;
+}
+function envAt(t) { const env = S.env; if (!env) return 0; const i = Math.round(t * A.ENV_HZ); let s = 0, n = 0; for (let k = i - 3; k <= i + 3; k++) if (k >= 0 && k < env.length) { s += env[k]; n++; } return n ? s / n : 0; }
 function quietest(a, b) {
   const env = S.env; if (!env || !$('smart').checked) return b;
   const w = 3; let best = b, bestV = Infinity;
@@ -305,13 +336,32 @@ function planParts() {
     const kept = A.keptIntervals(S.env, [s, e]);
     return A.packIntervals(kept, L, (a, b) => quietest(a, b));
   }
-  const parts = []; let t = s;
+  const parts = [];
+  const fastV = S.src.kind === 'video' && S.mode === 'fast';
+  if (fastV && !S.kf && S.analyzed) ensureKF();
+  const kf = fastV && S.kf && S.kf.length > 1 ? S.kf : null;
+  let t = s;
+  if (kf) { const k0 = kf.filter(x => x <= s + 0.001).pop(); if (k0 != null) t = k0; }
+  else if (!fastV) t = snapFrame(s);
   while (e - t > L + 0.05) {
     let c = t + L;
-    if (S.env && $('smart').checked) { const win = Math.min(5, L * 0.3); c = quietest(c - win, c); }
+    const win = S.env && $('smart').checked ? Math.min(5, L * 0.3) : 0;
+    if (kf) {
+      // sin recomprimir solo se puede cortar en un fotograma clave: el último que quepa, o el más silencioso de la ventana
+      const ks = kf.filter(x => x > t + 1 && x <= t + L);
+      if (!ks.length) { c = t + S.limit - SAFETY; }
+      else {
+        const inWin = ks.filter(x => x >= t + L - Math.max(win, 0.01));
+        c = inWin.length > 1 && win ? inWin.reduce((m, x) => { const q = quietest(x - 0.25, x + 0.25); return Math.abs(q - x) < 0.3 && envAt(x) < envAt(m) ? x : m; }, inWin[inWin.length - 1]) : ks[ks.length - 1];
+      }
+    } else {
+      if (win) c = bestCut(c - win, c);
+      if (!fastV) { c = snapFrame(c); if (c - t > L) c -= 1 / (S.fps || 30); }
+    }
     parts.push({ segs: [[t, c]], dur: c - t }); t = c;
   }
   if (e - t > 0.3) parts.push({ segs: [[t, e]], dur: e - t });
+  else if (parts.length) { const lp = parts[parts.length - 1]; lp.segs[0][1] = e; lp.dur = e - lp.segs[0][0]; } // no dejar un trocito suelto
   return parts;
 }
 let vfPending = null;
@@ -551,7 +601,15 @@ function reframePath(part) {
 // ---------------- armado de comandos ffmpeg ----------------
 const AENC = ['-c:a', 'aac', '-b:a', '128k', '-ac', '2'];
 const venc = (cap = true) => { const b = BITRATE[S.quality]; return ['-c:v', 'libx264', '-preset', 'ultrafast', '-b:v', b + 'k', '-maxrate', Math.round(b * 1.5) + 'k', '-bufsize', b * 2 + 'k', '-pix_fmt', 'yuv420p', ...(cap ? ['-fpsmax', '30'] : [])]; };
-function fadeF(d) { return $('fade').checked ? `afade=t=in:d=0.4,afade=t=out:st=${Math.max(0, d - 1).toFixed(2)}:d=1,` : ''; }
+/** Posición de la parte que se está procesando: los fundidos largos solo van al inicio de la primera y al final de la última;
+ *  entre partes seguidas solo una rampa de 12 ms (inaudible) para que no haya chasquido ni bajón al pasar de un estado al otro. */
+const FP = { i: 0, n: 1, chain: false };
+function fadeEnds() { const first = !FP.chain || FP.i === 0, last = !FP.chain || FP.i === FP.n - 1; return { fin: $('fade').checked && first, fout: $('fade').checked && last }; }
+function fadeF(d) {
+  if (d >= 9999) return '';
+  const { fin, fout } = fadeEnds(), x = 0.012;
+  return `afade=t=in:d=${fin ? 0.4 : x},afade=t=out:st=${Math.max(0, d - (fout ? 1 : x)).toFixed(3)}:d=${fout ? 1 : x},`;
+}
 const ENH = 'aformat=sample_fmts=fltp:channel_layouts=stereo,highpass=f=70,arnndn=m=cb.rnnn:mix=0.9,loudnorm=I=-16:TP=-1.5:LRA=11,';
 function audioGraph(d, srcLabel, musicIdx, enhance) {
   const pre = enhance ? ENH : '';
@@ -588,7 +646,7 @@ async function ffVideoPart(inp, part, cum, layers, rf, W, H, out, onP) {
     if (a) fs.push(`[0:a]asplit=${k}${part.segs.map((_, j) => `[as${j}]`).join('')}`);
     part.segs.forEach(([x, y], j) => {
       fs.push(`[vs${j}]trim=${(x - s0).toFixed(3)}:${(y - s0).toFixed(3)},setpts=PTS-STARTPTS[vt${j}]`);
-      if (a) fs.push(`[as${j}]atrim=${(x - s0).toFixed(3)}:${(y - s0).toFixed(3)},asetpts=PTS-STARTPTS[at${j}]`);
+      if (a) fs.push(`[as${j}]atrim=${(x - s0).toFixed(3)}:${(y - s0).toFixed(3)},asetpts=PTS-STARTPTS,afade=t=in:d=0.008,afade=t=out:st=${Math.max(0, y - x - 0.008).toFixed(3)}:d=0.008[at${j}]`);
     });
     fs.push(`${part.segs.map((_, j) => `[vt${j}]` + (a ? `[at${j}]` : '')).join('')}concat=n=${k}:v=1:a=${a ? 1 : 0}[vc]${a ? '[ac]' : ''}`);
     v = '[vc]'; if (a) a = '[ac]';
@@ -704,6 +762,7 @@ async function runCut() {
   try {
     if (S.analyzing) { setStatus('Terminando el análisis del audio…', null); await S.analyzing; }
     if (S.plan === 'best' && S.src.kind === 'video' && !S.vf) await videoFeatures();
+    if (S.src.kind === 'video' && S.mode === 'fast' && !S.kf) { setStatus('Buscando los puntos de corte exactos…', null); await ensureKF(true); }
     if ($('frame').value === 'reframe' && S.src.kind === 'video') await videoFeatures();
     if (S.plan === 'quotes' && !(S.quoteParts && S.quoteKey === quoteKey())) await findQuotes();
     const parts = planParts(); if (!parts.length) throw new Error('no hay nada que cortar en el tramo elegido');
@@ -712,6 +771,7 @@ async function runCut() {
     const job = { id: 'j' + Date.now().toString(36), base, date: Date.now(), limit: S.limit, parts: [] };
     const n = parts.length, kind = S.src.kind, [W, H] = outDims();
     const cums = parts.map((_, i) => parts.slice(0, i).reduce((a, p) => a + p.dur, 0));
+    FP.n = n; FP.i = 0; FP.chain = n > 1 && parts.every((p, i) => i === 0 || Math.abs(p.segs[0][0] - parts[i - 1].segs[parts[i - 1].segs.length - 1][1]) < 0.05);
     await getFF();
     let inp = await mountInputs();
     const dubOn = $('useDub').checked && NATIVE && S.hasAudio;
@@ -743,7 +803,7 @@ async function runCut() {
       for (let i = 0; i < n; i++) {
         setStatus(`Creando parte ${i + 1} de ${n}…`);
         const layers = await layersFor(parts[i], i + 1, n, words, W, H);
-        await ffAudioPart(inp, parts[i], layers, 'o.mp4', t => tick(i, t));
+        FP.i = i; await ffAudioPart(inp, parts[i], layers, 'o.mp4', t => tick(i, t));
         await finish(i, parts[i], 'o.mp4', null, null);
       }
     } else if (S.mode === 'fast') {
@@ -754,7 +814,7 @@ async function runCut() {
         const times = parts.slice(1).map(p => (p.segs[0][0] - S.start).toFixed(3)).join(',');
         const s0 = parts[0].segs[0][0], s1 = parts[n - 1].segs[0][1];
         await run(['-ss', String(s0), '-t', String(s1 - s0), '-i', inp.src, '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy', '-avoid_negative_ts', 'make_zero',
-          ...(times ? ['-f', 'segment', '-segment_times', parts.slice(1).map(p => (p.segs[0][0] - s0).toFixed(3)).join(','), '-reset_timestamps', '1', 'p%03d.mp4'] : ['p000.mp4'])], s1 - s0, t => setBar(t * 0.5));
+          ...(times ? ['-f', 'segment', '-segment_times', parts.slice(1).map(p => Math.max(0.001, p.segs[0][0] - s0 - 0.004).toFixed(3)).join(','), '-reset_timestamps', '1', 'p%03d.mp4'] : ['p000.mp4'])], s1 - s0, t => setBar(t * 0.5));
         names.push(...(await ff.listDir('/')).filter(x => /^p\d{3}\.mp4$/.test(x.name)).map(x => x.name).sort());
       } else {
         for (let i = 0; i < n; i++) {
@@ -763,9 +823,9 @@ async function runCut() {
           names.push(nm);
         }
       }
-      const post = ($('fade').checked || $('enhance').checked) && S.hasAudio || !!inp.music;
+      const post = S.hasAudio || !!inp.music; // siempre: fundidos solo en los extremos y rampa anti-chasquido entre partes
       for (let i = 0; i < names.length; i++) {
-        let name = names[i];
+        let name = names[i]; FP.i = i; FP.n = names.length;
         if (post) {
           setStatus(`Ajustando el audio de la parte ${i + 1} de ${names.length}…`);
           await postAudio(name, inp, cums[i] || 0, 'q.mp4', t => setBar(0.5 + (i + t) / names.length * 0.5));
@@ -775,7 +835,7 @@ async function runCut() {
       }
     } else {
       for (let i = 0; i < n; i++) {
-        const part = parts[i];
+        const part = parts[i]; FP.i = i;
         const allLayers = await layersFor(part, i + 1, n, words, W, H);
         const layers = bgOn ? null : allLayers; // con cambio de fondo, las capas van encima al final
         const rf = $('frame').value === 'reframe' ? reframePath(part) : null;
@@ -790,7 +850,7 @@ async function runCut() {
               inp = await mountInputs([['nat', new File([blob], 'nat.mp4')]]);
               const keepMusic = inp.music; inp.music = null; // la canción ya va mezclada
               const enh = audioGraph(9999, '[0:a]', null, true);
-              await run(['-i', inp.nat, '-filter_complex', enh[0].replace(fadeF(9999), ''), '-map', '0:v', '-map', enh[1], '-c:v', 'copy', ...AENC, '-movflags', '+faststart', 'e.mp4'], part.dur, t => tick(i, 0.8 + t * 0.2));
+              await run(['-i', inp.nat, '-filter_complex', enh[0], '-map', '0:v', '-map', enh[1], '-c:v', 'copy', ...AENC, '-movflags', '+faststart', 'e.mp4'], part.dur, t => tick(i, 0.8 + t * 0.2));
               inp.music = keepMusic;
               p.path = await writeNative(new Blob([await takeFile('e.mp4')]), job.id, `parte-${i + 1}.mp4`); p.url = fileSrc(p.path) + '?v=' + Date.now();
             }
@@ -836,7 +896,7 @@ async function nativePart(job, part, i, n, cum, layers, rf, W, H, onP) {
       input: S.src.uri, dir: job.id, name: `parte-${i + 1}.mp4`, index: i + 1,
       segs: part.segs.map(([a, b]) => [Math.round(a * 1000), Math.round(b * 1000)]),
       width: sw, height: sh, outW: W, outH: H, frame: reframe ? 'reframe' : (fr === 'none' ? 'none' : 'blur'), reframe,
-      layers: ls, fade: $('fade').checked, hasAudio: S.hasAudio, bitrate: BITRATE[S.quality] * 1000, enhanceImage: $('enhanceImg').checked,
+      layers: ls, fade: $('fade').checked, fadeIn: fadeEnds().fin, fadeOut: fadeEnds().fout, hasAudio: S.hasAudio, bitrate: BITRATE[S.quality] * 1000, enhanceImage: $('enhanceImg').checked,
       music: $('useMusic').checked && S.music && S.music.uri ? { uri: S.music.uri, startMs: Math.round(musicOffsetAt(cum) * 1000), durationMs: Math.round((S.music.duration || 0) * 1000), mix: $('musicMode').value === 'mix' } : null
     });
     return { name: `${job.base} - parte ${i + 1}.mp4`, path: r.path, url: fileSrc(r.path) + '?v=' + Date.now() };
@@ -1925,7 +1985,7 @@ $('dlSave').onclick = async () => {
 };
 
 // ---------------- configuración y acerca de ----------------
-const APP_VERSION = '5.7';
+const APP_VERSION = '5.8';
 const ACCENT_NAMES = { aurora: 'Aurora', whatsapp: 'Verde WhatsApp', ocean: 'Océano', violet: 'Violeta', sunset: 'Atardecer', rose: 'Rosa', gold: 'Dorado' };
 const UI_DEF = { mode: 'dark', accent: 'aurora', design: 'modern', size: 'md', motion: true };
 let UI = { ...UI_DEF, ...store.get('ui', {}) };

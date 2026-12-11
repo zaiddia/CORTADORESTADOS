@@ -289,6 +289,7 @@ public class WhatsAppStatusPlugin extends Plugin {
         int outW = call.getInt("outW", 0), outH = call.getInt("outH", 0);
         String frame = call.getString("frame", "none");
         boolean fade = Boolean.TRUE.equals(call.getBoolean("fade", false));
+        boolean fadeIn = Boolean.TRUE.equals(call.getBoolean("fadeIn", fade)), fadeOut = Boolean.TRUE.equals(call.getBoolean("fadeOut", fade));
         boolean hasAudio = !Boolean.FALSE.equals(call.getBoolean("hasAudio", true));
         int bitrate = call.getInt("bitrate", 0);
         JSObject music = call.getObject("music", null);
@@ -372,7 +373,7 @@ public class WhatsAppStatusPlugin extends Plugin {
                 vfx.add(new OverlayEffect(ov));
             }
             List<AudioProcessor> apx = new ArrayList<>();
-            if (!removeOriginal && (mix || fade)) apx.add(new FadeGain(mix ? 0.3f : 1f, fade && !useMusic, durUs, offUs));
+            if (!removeOriginal) apx.add(new FadeGain(mix ? 0.3f : 1f, fadeIn && !useMusic, fadeOut && !useMusic, durUs, offUs, (sg[1] - sg[0]) * 1000));
             items.add(new EditedMediaItem.Builder(item)
                 .setRemoveAudio(removeOriginal)
                 .setEffects(new Effects(apx, vfx))
@@ -397,7 +398,7 @@ public class WhatsAppStatusPlugin extends Plugin {
                         .setStartPositionMs(pos).setEndPositionMs(end).build())
                     .build();
                 List<AudioProcessor> mpx = new ArrayList<>();
-                if (fade) mpx.add(new FadeGain(1f, true, durUs, pieceOff * 1000));
+                if (fadeIn || fadeOut) mpx.add(new FadeGain(1f, fadeIn, fadeOut, durUs, pieceOff * 1000, 0));
                 pieces.add(new EditedMediaItem.Builder(mi)
                     .setRemoveVideo(true)
                     .setEffects(new Effects(mpx, Collections.emptyList()))
