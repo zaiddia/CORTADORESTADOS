@@ -16,6 +16,11 @@ android {
         versionCode = Integer.parseInt(System.getenv("GITHUB_RUN_NUMBER") ?: "1")
         versionName "6.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        externalNativeBuild {
+            cmake {
+                arguments "-DANDROID_STL=c++_static"
+            }
+        }
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
@@ -30,6 +35,13 @@ android {
             storePassword 'estados123'
             keyAlias 'estados'
             keyPassword 'estados123'
+        }
+    }
+    // subtítulos rápidos: whisper.cpp compilado para el procesador del teléfono
+    externalNativeBuild {
+        cmake {
+            path "src/main/cpp/CMakeLists.txt"
+            version "3.22.1"
         }
     }
     // Dos versiones: «play» (para la Play Store, sin descargador) y «full» (APK directa, con descargador de enlaces).

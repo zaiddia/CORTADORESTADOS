@@ -26,6 +26,9 @@ jobs:
       - name: Aceptar licencias del SDK de Android
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
+      - name: Descargar whisper.cpp (subtítulos en el procesador del teléfono)
+        run: git clone --depth 1 --branch v1.9.6 https://github.com/ggml-org/whisper.cpp android/app/src/main/cpp/whisper.cpp
+
       - name: Instalar dependencias y copiar la web a Android
         run: |
           npm ci || npm install

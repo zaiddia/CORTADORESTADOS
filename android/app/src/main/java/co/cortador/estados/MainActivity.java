@@ -11,6 +11,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(WhatsAppStatusPlugin.class);
         registerPlugin(DownloaderPlugin.class);
         registerPlugin(MusicAIPlugin.class);
+        registerPlugin(WhisperPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
     }

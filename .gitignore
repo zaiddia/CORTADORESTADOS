@@ -3,3 +3,4 @@ android/app/build/
 android/build/
 android/.gradle/
 *.apk
+android/app/src/main/cpp/whisper.cpp/
