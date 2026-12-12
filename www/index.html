@@ -51,7 +51,7 @@ button:disabled{opacity:.5;cursor:default}
 <main>
   <div class="top"><div class="brand" aria-hidden="true"><svg viewBox="0 0 32 32" width="34" height="34"><defs><linearGradient id="bg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3cf08f"/><stop offset=".55" stop-color="#14c8ff"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs><rect width="32" height="32" rx="10" fill="url(#bg1)"/><circle cx="11" cy="11" r="3.6" fill="none" stroke="#06121a" stroke-width="2.4"/><circle cx="11" cy="21" r="3.6" fill="none" stroke="#06121a" stroke-width="2.4"/><path d="M13.8 13.2 25 22M13.8 18.8 25 10" stroke="#06121a" stroke-width="2.4" stroke-linecap="round"/></svg></div><span class="sp"></span><button type="button" id="proBtn" class="small">⭐ Pro</button><button type="button" id="setBtn" class="iconBtn" aria-label="Configuración"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button><select id="uiLang" data-notr aria-label="Idioma"><option value="es">ES</option><option value="pt">PT</option><option value="en">EN</option></select></div>
   <style>.top{display:flex;gap:8px;justify-content:flex-end}.top select{width:auto;min-height:38px;padding:6px 10px}.top button{background:var(--warn);color:#2a1a00}</style>
-  <p class="hello" id="hello" aria-live="polite"></p>
+  <p class="hello" id="hello" aria-live="polite" data-notr></p>
   <h1>Cortador para Estados de WhatsApp</h1>
   <p class="muted">Corta, subtitula y mejora tus videos y canciones para los estados. Todo se procesa en tu teléfono.</p>
 
@@ -499,6 +499,7 @@ button:disabled{opacity:.5;cursor:default}
     <div class="resActs"><button type="button" class="small" id="resNew">✂️ Cortar otro archivo</button><button type="button" class="small" id="resRedo">⚙️ Cambiar ajustes</button></div>
     <h2 id="resTitle">Vista previa de tus estados</h2>
     <p class="muted" id="resHelp"></p>
+    <button type="button" class="svOpen" id="svOpen"><span class="svOpenIc" aria-hidden="true">▶</span><span><b>Ver como lo verán tus contactos</b><small id="svOpenSub">Todas las partes seguidas, a pantalla completa</small></span></button>
     <div class="row"><button class="primary" id="queueBtn" type="button">Publicar todas en orden</button><button id="shareAll" type="button">Compartir todas juntas</button></div>
     <div class="partsBar" id="partsBar" hidden><span id="partsPos">1 / 1</span><div class="dots" id="partsDots"></div><button type="button" class="small" id="playChain">▶ Ver seguidas</button><button type="button" class="small iconBtn" id="partsView" aria-label="Ver en cuadrícula">▦</button></div>
     <div class="parts" id="parts"></div>
@@ -691,6 +692,30 @@ button:disabled{opacity:.5;cursor:default}
       <p>Puedes borrar todo desde Ajustes → «Borrar todos mis datos», o desinstalando la app. Publica solo contenido tuyo o con permiso de su autor.</p>
     </div>
     <div class="row"><button type="button" class="primary" id="privClose">Entendido</button></div>
+  </div>
+</div>
+<div class="sv" id="sv" hidden role="dialog" aria-modal="true" aria-label="Vista previa como en los estados">
+  <div class="svStage" id="svStage">
+    <video id="svA" playsinline preload="auto"></video>
+    <video id="svB" playsinline preload="auto"></video>
+  </div>
+  <div class="svTop">
+    <div class="svBars" id="svBars"></div>
+    <div class="svHead">
+      <span class="svAv" id="svAv" data-notr></span>
+      <span class="svWho"><b id="svName" data-notr>Mi estado</b><small id="svWhen">Ahora</small></span>
+      <button type="button" class="svBtn" id="svMute" aria-label="Silenciar">🔊</button>
+      <button type="button" class="svBtn" id="svClose" aria-label="Cerrar">✕</button>
+    </div>
+  </div>
+  <div class="svTap svPrev" id="svPrev" aria-hidden="true"></div>
+  <div class="svTap svNext" id="svNext" aria-hidden="true"></div>
+  <div class="svPaused" id="svPaused" hidden>❚❚</div>
+  <div class="svFoot"><span id="svPart">Parte 1 de 1</span><span class="svHint" id="svHint">Toca a la derecha para avanzar · a la izquierda para volver · mantén presionado para pausar</span></div>
+  <div class="svEnd" id="svEnd" hidden>
+    <b>Así verán tus contactos el video completo</b>
+    <span id="svEndSub"></span>
+    <div class="svEndBtns"><button type="button" class="primary" id="svAgain">↺ Ver de nuevo</button><button type="button" id="svPublish">Publicar todas en orden</button><button type="button" class="ghost" id="svDone">Cerrar</button></div>
   </div>
 </div>
 <div class="modal" id="aiModal" hidden role="dialog" aria-modal="true" aria-labelledby="aiTitle">

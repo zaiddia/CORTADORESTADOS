@@ -553,5 +553,15 @@ export default [
 ["Escribe palabra por palabra lo que se dice. Versión rápida para el procesador del teléfono (whisper.cpp).", "Escreve palavra por palavra o que é dito. Versão rápida para o processador do celular (whisper.cpp).", "Writes down what's said, word by word. Fast version for the phone's processor (whisper.cpp)."],
 ["Acierta más con acentos y ruido de fondo, pero tarda unas 3 veces más.", "Acerta mais com sotaques e ruído de fundo, mas demora umas 3 vezes mais.", "Handles accents and background noise better, but takes about 3 times longer."],
 ["Descargando el modelo de subtítulos rápidos (una sola vez)…", "Baixando o modelo de legendas rápidas (só uma vez)…", "Downloading the fast captions model (one time only)…"],
-["Buscando los puntos de corte exactos…", "Procurando os pontos de corte exatos…", "Finding the exact cut points…"]
+["Buscando los puntos de corte exactos…", "Procurando os pontos de corte exatos…", "Finding the exact cut points…"],
+["Ver como lo verán tus contactos", "Ver como seus contatos vão ver", "See it as your contacts will"],
+["Todas las partes seguidas, a pantalla completa", "Todas as partes seguidas, em tela cheia", "All parts in a row, full screen"],
+["Las # partes seguidas, a pantalla completa", "As # partes seguidas, em tela cheia", "All # parts in a row, full screen"],
+["A pantalla completa, como en los estados", "Em tela cheia, como nos status", "Full screen, just like in statuses"],
+["Mi estado", "Meu status", "My status"],
+["Tu historia", "Seu story", "Your story"],
+["Hace un momento", "Agora mesmo", "Just now"],
+["Toca a la derecha para avanzar · a la izquierda para volver · mantén presionado para pausar", "Toque à direita para avançar · à esquerda para voltar · segure para pausar", "Tap right to go forward · left to go back · press and hold to pause"],
+["Así verán tus contactos el video completo", "Assim seus contatos vão ver o vídeo completo", "This is how your contacts will see the whole video"],
+["↺ Ver de nuevo", "↺ Ver de novo", "↺ Watch again"]
 ];

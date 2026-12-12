@@ -2101,7 +2101,7 @@ $('dlSave').onclick = async () => {
 };
 
 // ---------------- configuración y acerca de ----------------
-const APP_VERSION = '6.1';
+const APP_VERSION = '6.2';
 const ACCENT_NAMES = { aurora: 'Aurora', whatsapp: 'Verde WhatsApp', ocean: 'Océano', violet: 'Violeta', sunset: 'Atardecer', rose: 'Rosa', gold: 'Dorado' };
 const UI_DEF = { mode: 'dark', accent: 'aurora', design: 'modern', size: 'md', motion: true, glass: 'mid', swipe: true };
 let UI = { ...UI_DEF, ...store.get('ui', {}) };
@@ -3141,3 +3141,108 @@ if (WH) { const o = $('asrModel').options; o[0].text = tr('Estándar · rápida 
 ['captions', 'asrModel', 'asrLang'].forEach(id => $(id).addEventListener('change', () => schedulePrefetch(400)));
 ['start', 'end'].forEach(id => $(id).addEventListener('change', () => schedulePrefetch()));
 document.addEventListener('pointerup', e => { if (e.target.closest && e.target.closest('#scrub')) schedulePrefetch(); });
+
+// ======================= v6.2: ver como lo verán tus contactos =======================
+const SV = { i: 0, n: 0, parts: [], vids: [$('svA'), $('svB')], cur: 0, raf: 0, paused: false, hold: 0, muted: false, open: false };
+function svVid() { return SV.vids[SV.cur]; }
+function svOther() { return SV.vids[1 - SV.cur]; }
+function svLoad(v, i) { const u = SV.parts[i] && SV.parts[i].url; if (!u) return; if (v.dataset.i !== String(i)) { v.dataset.i = i; v.src = u; v.load(); } }
+function svBarsPaint(frac) {
+  const bars = $('svBars').children;
+  for (let k = 0; k < bars.length; k++) bars[k].firstChild.style.width = (k < SV.i ? 100 : k > SV.i ? 0 : Math.min(100, frac * 100)) + '%';
+}
+function svTick() {
+  const v = svVid();
+  svBarsPaint(v.duration ? v.currentTime / v.duration : 0);
+  SV.raf = SV.open ? requestAnimationFrame(svTick) : 0;
+}
+function svShow(i, autoplay = true) {
+  if (i < 0) i = 0;
+  if (i >= SV.n) return svFinish();
+  $('svEnd').hidden = true;
+  const next = svOther();
+  // la parte pedida ya puede estar cargada en el video de reserva (paso sin pausa)
+  if (next.dataset.i === String(i)) { svVid().pause(); svVid().classList.remove('cur'); SV.cur = 1 - SV.cur; }
+  else { svLoad(svVid(), i); }
+  SV.i = i;
+  const v = svVid(); v.classList.add('cur'); svOther().classList.remove('cur');
+  v.muted = SV.muted;
+  try { v.currentTime = 0; } catch {}
+  if (autoplay && !SV.paused) v.play().catch(() => { SV.paused = true; $('svPaused').hidden = false; });
+  if (i + 1 < SV.n) svLoad(svOther(), i + 1); // precarga la siguiente
+  $('svPart').textContent = SV.n > 1 ? tr('Parte # de #').replace('#', i + 1).replace('#', SV.n) : '';
+  svBarsPaint(0);
+}
+function svFinish() {
+  svVid().pause(); svBarsPaint(1);
+  const tot = SV.parts.reduce((a, p, k) => a + (p.dur || 0), 0);
+  $('svEndSub').textContent = `${SV.n} ${tr(SV.n === 1 ? jobDest().one : jobDest().many)}` + (tot ? ` · ${fmt(Math.round(tot))}` : '');
+  $('svPublish').textContent = NATIVE ? tr(SV.n > 1 ? 'Publicar todas en orden' : jobDest().post) : tr('Compartir');
+  $('svEnd').hidden = false;
+}
+function openStoryView(start = 0) {
+  if (!S.job || !S.job.parts.length) return;
+  SV.parts = S.job.parts; SV.n = SV.parts.length; SV.cur = 0; SV.paused = false; SV.open = true;
+  // duraciones (para el resumen final)
+  document.querySelectorAll('#parts video').forEach(v => { const k = +v.dataset.i; if (SV.parts[k] && v.duration) SV.parts[k].dur = v.duration; });
+  document.querySelectorAll('#parts video').forEach(v => v.pause());
+  SV.vids.forEach(v => { v.removeAttribute('src'); v.dataset.i = ''; v.classList.remove('cur'); v.load(); });
+  const d = jobDest(), p = profile();
+  $('sv').dataset.dest = (S.job.dest || S.dest);
+  $('svBars').innerHTML = SV.parts.map(() => '<i><b></b></i>').join('');
+  $('svName').textContent = p.name || tr(d.one === 'estado' ? 'Mi estado' : 'Tu historia');
+  const av = $('svAv'); av.style.backgroundImage = p.logo ? `url("${p.logo}")` : ''; av.textContent = p.logo ? '' : (p.name || 'Yo').trim().charAt(0).toUpperCase();
+  $('svWhen').textContent = tr('Hace un momento') + ' · ' + d.name;
+  $('svMute').textContent = SV.muted ? '🔇' : '🔊';
+  $('svPaused').hidden = true; $('svHint').classList.remove('gone'); setTimeout(() => $('svHint').classList.add('gone'), 3500);
+  $('sv').hidden = false; document.body.style.overflow = 'hidden';
+  try { history.pushState({ sv: 1 }, ''); } catch {}
+  svShow(start);
+  cancelAnimationFrame(SV.raf); SV.raf = requestAnimationFrame(svTick);
+}
+function closeStoryView(fromPop) {
+  if (!SV.open) return;
+  SV.open = false; cancelAnimationFrame(SV.raf);
+  SV.vids.forEach(v => { v.pause(); });
+  $('sv').hidden = true; document.body.style.overflow = '';
+  if (!fromPop) { try { if (history.state && history.state.sv) history.back(); } catch {} }
+}
+window.addEventListener('popstate', () => { if (SV.open) closeStoryView(true); });
+SV.vids.forEach(v => v.addEventListener('ended', () => { if (SV.open && v === svVid()) svShow(SV.i + 1); }));
+function svPause(on) {
+  SV.paused = on; const v = svVid();
+  if (on) v.pause(); else v.play().catch(() => {});
+  $('svPaused').hidden = !on;
+}
+// tocar: izquierda vuelve, derecha avanza; mantener presionado pausa (como en los estados)
+for (const [id, dir] of [['svPrev', -1], ['svNext', 1]]) {
+  const el = $(id); let t0 = 0, held = false, timer = 0, y0 = 0;
+  el.addEventListener('pointerdown', e => { t0 = Date.now(); y0 = e.clientY; held = false; timer = setTimeout(() => { held = true; $('sv').classList.add('hold'); svVid().pause(); }, 260); });
+  const up = e => {
+    clearTimeout(timer); $('sv').classList.remove('hold');
+    if (e.type === 'pointercancel') { if (held && !SV.paused) svVid().play().catch(() => {}); return; }
+    if (e.clientY - y0 > 90) { closeStoryView(); return; } // deslizar hacia abajo cierra
+    if (held) { if (!SV.paused) svVid().play().catch(() => {}); return; }
+    if (SV.paused) { svPause(false); return; }
+    if (dir < 0 && svVid().currentTime > 1.2 && SV.i === 0) { svShow(0); return; }
+    svShow(SV.i + dir);
+  };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  el.addEventListener('contextmenu', e => e.preventDefault());
+}
+$('svClose').onclick = () => closeStoryView();
+$('svDone').onclick = () => closeStoryView();
+$('svAgain').onclick = () => { SV.paused = false; svShow(0); };
+$('svPublish').onclick = () => { closeStoryView(); setTimeout(() => (SV.n > 1 ? $('queueBtn') : document.querySelector('#parts [data-status], #parts [data-share]')).click(), 250); };
+$('svMute').onclick = () => { SV.muted = !SV.muted; SV.vids.forEach(v => { v.muted = SV.muted; }); $('svMute').textContent = SV.muted ? '🔇' : '🔊'; };
+$('svOpen').onclick = () => openStoryView(0);
+document.addEventListener('keydown', e => {
+  if (!SV.open) return;
+  if (e.key === 'Escape') closeStoryView();
+  else if (e.key === 'ArrowRight') svShow(SV.i + 1);
+  else if (e.key === 'ArrowLeft') svShow(SV.i - 1);
+  else if (e.key === ' ') { e.preventDefault(); svPause(!SV.paused); }
+});
+{ const _rr3 = renderResults; renderResults = (...a) => { const r = _rr3(...a); const n = S.job ? S.job.parts.length : 0; $('svOpenSub').textContent = n > 1 ? tr('Las # partes seguidas, a pantalla completa').replace('#', n) : tr('A pantalla completa, como en los estados'); return r; }; }
+// el saludo se vuelve a escribir al cambiar de idioma (no lo traduce el diccionario porque lleva el nombre del negocio)
+['obLang', 'uiLang', 'setLang'].forEach(id => $(id) && $(id).addEventListener('change', () => setTimeout(paintHello, 50)));
