@@ -11,6 +11,11 @@ if(NOT EXISTS ${WSRC}/include/whisper.h)
 endif()
 
 function(whisper_variant name arch)
+  # whisper.cpp escribe un archivo en su carpeta al configurarse: las variantes se compilan una tras otra
+  set(after "")
+  if(DEFINED WH_LAST)
+    set(after DEPENDS ${WH_LAST})
+  endif()
   set(pre ${CMAKE_BINARY_DIR}/wv_${name})
   set(B ${pre}/build)
   set(LIBS ${B}/src/libwhisper.a ${B}/ggml/src/libggml.a ${B}/ggml/src/libggml-cpu.a ${B}/ggml/src/libggml-base.a)
@@ -36,6 +41,7 @@ function(whisper_variant name arch)
       -DWHISPER_BUILD_SERVER=OFF
       ${arch}
     INSTALL_COMMAND ""
+    ${after}
     BUILD_BYPRODUCTS ${LIBS})
   add_library(${name} SHARED whisperjni.c)
   add_dependencies(${name} wh_${name})
@@ -44,6 +50,7 @@ function(whisper_variant name arch)
   target_link_libraries(${name} -Wl,--start-group ${LIBS} -Wl,--end-group log android m dl)
   target_link_options(${name} PRIVATE -Wl,--gc-sections -Wl,--exclude-libs,ALL)
   set_target_properties(${name} PROPERTIES LINKER_LANGUAGE CXX)
+  set(WH_LAST wh_${name} PARENT_SCOPE)
 endfunction()
 
 if(ANDROID_ABI STREQUAL "arm64-v8a")
