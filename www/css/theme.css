@@ -589,7 +589,7 @@ details.sec.active .secSum{color:var(--accent);font-weight:700}
   box-shadow:0 0 0 4px rgba(var(--glowc),.18)}
 .sv{position:fixed;inset:0;z-index:60;background:#000;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden}
 .svStage{position:absolute;inset:0;display:grid;place-items:center}
-.svStage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;opacity:0;transition:opacity .12s linear}
+.svStage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;opacity:0;transition:opacity .06s linear}
 .svStage video.cur{opacity:1}
 .sv[data-dest=ig] .svStage video,.sv[data-dest=fb] .svStage video,.sv[data-dest=tt] .svStage video,.sv[data-dest=yt] .svStage video{object-fit:cover}
 .svTop{position:absolute;left:0;right:0;top:0;padding:calc(10px + env(safe-area-inset-top)) 10px 28px;background:linear-gradient(rgba(0,0,0,.55),transparent);z-index:3}

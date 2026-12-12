@@ -154,7 +154,7 @@ $('reset').onclick = () => { if (S.busy) return; S.src = null; $('setup').hidden
 let media = null, analyzeToken = 0;
 async function loadSource(o) {
   o.kind = ((o.mime || '').startsWith('audio') || AUDIO_RE.test(o.name)) ? 'audio' : 'video';
-  Object.assign(S, { src: o, env: null, hasAudio: true, analyzed: false, vf: null, vfKey: '', kf: null, fps: 0 }); S.words.clear(); WC.clear(); wPre = null;
+  Object.assign(S, { src: o, env: null, envF: null, beats: null, hasAudio: true, analyzed: false, vf: null, vfKey: '', kf: null, fps: 0 }); S.words.clear(); WC.clear(); wPre = null;
   for (const id of ['products', 'profile', 'pick', 'results']) $(id).hidden = true;
   $('setup').hidden = false; $('prog').hidden = true;
   $('fname').textContent = o.name;
@@ -186,7 +186,8 @@ async function analyze(onlyDuration) {
     const inp = await mountInputs();
     setStatus(onlyDuration ? 'Leyendo el archivo…' : 'Analizando el audio…', 0);
     lastLog.length = 0;
-    const code = await f.exec(['-hide_banner', '-i', inp.src, '-vn', '-ac', '1', '-ar', '2000', '-f', 'f32le', 'env.raw']);
+    const dur0 = S.src.duration || 0, SR = dur0 && dur0 <= 1500 ? 8000 : 2000;
+    const code = await f.exec(['-hide_banner', '-i', inp.src, '-vn', '-ac', '1', '-ar', String(SR), '-f', 'f32le', 'env.raw']);
     const log = lastLog.join('\n');
     const d = /Duration: (\d+):(\d+):([\d.]+)/.exec(log);
     if (d && !S.src.duration) S.src.duration = (+d[1]) * 3600 + (+d[2]) * 60 + (+d[3]);
@@ -195,8 +196,12 @@ async function analyze(onlyDuration) {
     { const r = /Video:.*?, ([\d.]+) (?:fps|tbr),/.exec(log); if (r && +r[1] > 1 && +r[1] < 241) S.fps = +r[1]; }
     if (code === 0 && S.hasAudio) {
       const raw = await f.readFile('env.raw'); await f.deleteFile('env.raw');
-      const env = A.envelope(new Float32Array(raw.buffer, raw.byteOffset, Math.floor(raw.byteLength / 4)), 2000);
-      if (token === analyzeToken) S.env = env;
+      const pcm = new Float32Array(raw.buffer, raw.byteOffset, Math.floor(raw.byteLength / 4));
+      const env = A.envelope(pcm, SR);
+      if (token === analyzeToken) {
+        S.env = env; S.envF = fineEnv(pcm, SR, 100);
+        try { S.beats = SR >= 8000 ? beatTrack(pcm, SR) : null; } catch { S.beats = null; }
+      }
     }
     if (token !== analyzeToken) return;
     S.analyzed = true; if (!S.busy) $('prog').hidden = true; schedulePrefetch(800);
@@ -317,17 +322,84 @@ function ensureKF(force) {
 }
 /** Ajusta un tiempo al borde de fotograma más cercano (evita medio fotograma repetido o perdido entre partes). */
 function snapFrame(t) { const f = S.fps || (S.src && S.src.fps) || 0; return f > 1 ? Math.round(t * f) / f : Math.round(t * 1000) / 1000; }
-/** Punto de corte: el más silencioso cerca del límite y, si hay, en un cambio de escena. */
-function bestCut(a, b) {
-  let c = quietest(a, b);
-  const cuts = S.vf && S.vf.cuts ? S.vf.cuts.filter(x => x >= a && x <= b) : [];
-  if (cuts.length && S.env && $('smart').checked) {
-    const lv = t => { const i = Math.round(t * A.ENV_HZ); let s = 0, n = 0; for (let k = i - 3; k <= i + 3; k++) if (k >= 0 && k < S.env.length) { s += S.env[k]; n++; } return n ? s / n : 1; };
-    const sc = cuts.reduce((m, x) => lv(x) < lv(m) ? x : m, cuts[0]);
-    if (lv(sc) <= lv(c) * 1.6 + 1e-4) c = sc; // un cambio de plano casi igual de silencioso disimula mejor el paso
-  }
-  return c;
+/** Envolvente RMS fina (por defecto 100 valores por segundo) para decidir el punto exacto del corte. */
+function fineEnv(pcm, sr, hz = 100) {
+  const step = Math.max(1, Math.round(sr / hz)), n = Math.floor(pcm.length / step), out = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let e = 0; const o = i * step; for (let k = 0; k < step; k++) { const v = pcm[o + k]; e += v * v; } out[i] = Math.sqrt(e / step); }
+  return out;
 }
+/** Palabras ya transcritas (si los subtítulos están activos), para no cortar a mitad de palabra. */
+function knownWords() {
+  if (!$('captions').checked) return null;
+  const c = WC.get($('asrModel').value + '|' + $('asrLang').value);
+  return c && c.words.length ? c.words : null;
+}
+/**
+ * Corte natural, como lo haría un editor: entre lo y hi elige el momento donde el paso a la siguiente parte se note menos.
+ * Puntúa: silencio real (y cuánto dura la pausa), hueco entre palabras (mejor si termina una frase), pulso de la música,
+ * cambio de plano y, un poco, que la parte quede lo más larga posible. Nunca corta dentro de una palabra conocida.
+ * Dentro de una pausa corta justo antes de que vuelva el sonido: así cada parte nueva arranca con la voz o la música.
+ */
+function naturalCut(lo, hi, only) {
+  const E = S.envF, HZ = 100;
+  if (!E || hi - lo < 0.2) return only && only.length ? only[only.length - 1] : hi;
+  const i0 = Math.max(0, Math.floor(lo * HZ)), i1 = Math.min(E.length - 1, Math.ceil(hi * HZ));
+  const win = Array.from(E.subarray(i0, i1 + 1)).sort((x, y) => x - y);
+  const med = win[Math.floor(win.length / 2)] || 1e-6, floor = win[Math.floor(win.length * 0.05)] || 0;
+  const quietTh = Math.max(floor * 1.6, med * 0.3);
+  const at = t => { const i = Math.round(t * HZ); let m = Infinity; for (let k = i - 3; k <= i + 3; k++) if (k >= 0 && k < E.length) m = Math.min(m, E[k]); return m === Infinity ? med : m; };
+  const words = knownWords(), beats = S.beats && S.beats.beats && S.beats.beats.length > 8 ? S.beats.beats : null;
+  const scenes = S.vf && S.vf.cuts ? S.vf.cuts : null;
+  const near = (arr, t) => { let d = Infinity; if (arr) for (const x of arr) { const v = Math.abs(x - t); if (v < d) d = v; if (x > t + 1) break; } return d; };
+  const score = t => {
+    const e = at(t);
+    let sc = 1.2 * (1 - Math.min(1, e / (med + 1e-6)));
+    // duración de la pausa alrededor de t
+    let a = Math.round(t * HZ), b = a;
+    if (E[a] !== undefined && E[a] < quietTh) {
+      while (a > 0 && E[a - 1] < quietTh && t - (a - 1) / HZ < 1.5) a--;
+      while (b < E.length - 1 && E[b + 1] < quietTh && (b + 1) / HZ - t < 1.5) b++;
+      sc += 1.5 * Math.min(1, (b - a) / HZ / 0.4);
+    }
+    if (words) {
+      let prev = null, next = null;
+      for (const w of words) { if (w.e <= t + 0.02) prev = w; else { next = w; break; } }
+      if (next && next.s < t - 0.02) sc -= 3; // dentro de una palabra
+      else {
+        const gap = (next ? next.s : t + 1) - (prev ? prev.e : t - 1);
+        sc += 2 * Math.min(1, gap / 0.35);
+        if (prev && /[.!?¿¡…]$/.test(prev.w.trim())) sc += 0.8; else if (prev && /[,;:]$/.test(prev.w.trim())) sc += 0.35;
+      }
+    }
+    if (beats) sc += 0.5 * Math.max(0, 1 - near(beats, t) / 0.07);
+    if (scenes) sc += 0.8 * Math.max(0, 1 - near(scenes, t) / 0.15);
+    sc -= 0.6 * (hi - t) / Math.max(0.5, hi - lo);
+    return sc;
+  };
+  let cands = only && only.length ? only : [];
+  if (!cands.length) {
+    for (let t = lo; t <= hi + 1e-6; t += 0.04) cands.push(t);
+    if (beats) for (const x of beats) if (x >= lo && x <= hi) cands.push(x);
+    if (scenes) for (const x of scenes) if (x >= lo && x <= hi) cands.push(x);
+  }
+  let best = cands[cands.length - 1], bs = -Infinity;
+  for (const t of cands) { const v = score(t); if (v > bs) { bs = v; best = t; } }
+  if (only && only.length) return best;
+  // dentro de una pausa: cortar ~0,1 s antes de que vuelva el sonido (o de la siguiente palabra)
+  let t = best;
+  if (words) { const nx = words.find(w => w.s > best - 0.02); const pv = [...words].reverse().find(w => w.e <= best + 0.02); if (nx && nx.s <= hi + 0.3) { const g0 = pv ? pv.e : best - 0.5, gap = nx.s - g0; t = Math.max(g0 + gap * 0.4, nx.s - Math.min(0.25, Math.max(0.12, gap * 0.35))); } }
+  else {
+    let j = Math.round(best * HZ), k = j;
+    if (E[j] < quietTh) {
+      while (j + 1 < E.length && E[j + 1] < quietTh && (j + 1) / HZ <= hi + 0.5) j++;
+      while (k > 0 && E[k - 1] < quietTh) k--;
+      const plen = (j - k) / HZ, margin = Math.min(0.25, Math.max(0.12, plen * 0.35));
+      t = Math.max(k / HZ + plen * 0.4, j / HZ - margin);
+    }
+  }
+  return Math.min(hi, Math.max(lo, t));
+}
+function bestCut(a, b) { return naturalCut(a, b); }
 function envAt(t) { const env = S.env; if (!env) return 0; const i = Math.round(t * A.ENV_HZ); let s = 0, n = 0; for (let k = i - 3; k <= i + 3; k++) if (k >= 0 && k < env.length) { s += env[k]; n++; } return n ? s / n : 0; }
 function quietest(a, b) {
   const env = S.env; if (!env || !$('smart').checked) return b;
@@ -366,14 +438,14 @@ function planParts() {
   else if (!fastV) t = snapFrame(s);
   while (e - t > L + 0.05) {
     let c = t + L;
-    const win = S.env && $('smart').checked ? Math.min(5, L * 0.3) : 0;
+    const win = S.env && $('smart').checked ? Math.min(L >= 60 ? 8 : 6, L * 0.3) : 0;
     if (kf) {
       // sin recomprimir solo se puede cortar en un fotograma clave: el último que quepa, o el más silencioso de la ventana
       const ks = kf.filter(x => x > t + 1 && x <= t + L);
       if (!ks.length) { c = t + S.limit - SAFETY; }
       else {
         const inWin = ks.filter(x => x >= t + L - Math.max(win, 0.01));
-        c = inWin.length > 1 && win ? inWin.reduce((m, x) => { const q = quietest(x - 0.25, x + 0.25); return Math.abs(q - x) < 0.3 && envAt(x) < envAt(m) ? x : m; }, inWin[inWin.length - 1]) : ks[ks.length - 1];
+        c = inWin.length > 1 && win ? naturalCut(inWin[0], inWin[inWin.length - 1], inWin) : ks[ks.length - 1];
       }
     } else {
       if (win) c = bestCut(c - win, c);
@@ -653,7 +725,7 @@ async function prefetchCaptions() {
     for (const [a, b] of wcGaps([t, Math.min(to, t + 45)], c.ivs)) {
       if (wPre !== token || S.src !== src || S.busy) return;
       const f = { a, b, p: whRange(a, b, model, lang, true, '') }; c.fl.push(f);
-      try { wcAdd(c, a, b, await f.p); } catch (e) { console.warn('prefetch', e); return; } finally { c.fl.splice(c.fl.indexOf(f), 1); }
+      try { wcAdd(c, a, b, await f.p); if (!S.busy && $('smart').checked) updatePlan(); } catch (e) { console.warn('prefetch', e); return; } finally { c.fl.splice(c.fl.indexOf(f), 1); }
     }
   }
 }
@@ -714,9 +786,24 @@ function fadeF(d) {
   const { fin, fout } = fadeEnds(), x = 0.012;
   return `afade=t=in:d=${fin ? 0.4 : x},afade=t=out:st=${Math.max(0, d - (fout ? 1 : x)).toFixed(3)}:d=${fout ? 1 : x},`;
 }
-const ENH = 'aformat=sample_fmts=fltp:channel_layouts=stereo,highpass=f=70,arnndn=m=cb.rnnn:mix=0.9,loudnorm=I=-16:TP=-1.5:LRA=11,';
+// Volumen parejo en TODAS las partes: la ganancia se mide una sola vez para todo el tramo (no parte por parte),
+// así no hay saltos de volumen al pasar de una parte a la siguiente.
+let GAIN = { src: null, db: 0 };
+function gainDb(target) { return Math.max(-12, Math.min(18, (GAIN.db || 0) + (target - -16))); }
+function ENHf(target = -16) { return `aformat=sample_fmts=fltp:channel_layouts=stereo,highpass=f=70,arnndn=m=cb.rnnn:mix=0.9,volume=${gainDb(target).toFixed(2)}dB,alimiter=limit=0.85:attack=5:release=60:level=false,`; }
+async function measureGain(inp, parts) {
+  const a = Math.min(...parts.map(p => p.segs[0][0])), b = Math.max(...parts.map(p => p.segs[p.segs.length - 1][1]));
+  const key = `${S.src.name}|${a.toFixed(1)}-${b.toFixed(1)}`;
+  if (GAIN.src === key) return;
+  setStatus('Midiendo el volumen para que todas las partes suenen igual…', null);
+  const f = await getFF(); lastLog.length = 0;
+  await f.exec(['-hide_banner', '-ss', String(a), '-t', String(b - a), '-i', inp.src, '-vn', '-ac', '1', '-ar', '16000', '-af', 'ebur128=framelog=quiet', '-f', 'null', '-']);
+  const m = [...lastLog.join('\n').matchAll(/I:\s+(-?[\d.]+) LUFS/g)].pop();
+  const I = m ? +m[1] : NaN;
+  GAIN = { src: key, db: isFinite(I) && I > -70 ? -16 - I : 0 };
+}
 function audioGraph(d, srcLabel, musicIdx, enhance) {
-  const pre = enhance ? ENH : '';
+  const pre = enhance ? ENHf() : '';
   const m = musicIdx != null, mix = m && $('musicMode').value === 'mix' && S.hasAudio;
   if (m && !mix) return [`[${musicIdx}:a]${fadeF(d)}aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo[aout]`, '[aout]'];
   if (mix) return [`${srcLabel}${pre}volume=0.3[ao];[${musicIdx}:a]volume=1[am];[ao][am]amix=inputs=2:duration=first:normalize=0,${fadeF(d)}aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo[aout]`, '[aout]'];
@@ -777,7 +864,7 @@ async function ffAudioPart(inp, part, layers, out, onP) {
   const viz = $('viz').checked, fr = viz ? 15 : 2, d = part.dur, a0 = part.segs[0][0];
   const args = ['-loop', '1', '-framerate', String(fr), '-i', 'bg.png', '-ss', String(a0), '-t', String(d), '-i', inp.src];
   const lin = await writeLayerInput(layers); const lIdx = lin ? 2 : null; if (lin) args.push(...lin);
-  const fs = [`[1:a]${$('enhance').checked ? 'loudnorm=I=-14:TP=-1.5:LRA=11,' : ''}${fadeF(d)}aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo${viz ? ',asplit[aout][as]' : '[aout]'}`];
+  const fs = [`[1:a]${$('enhance').checked ? `volume=${gainDb(-14).toFixed(2)}dB,alimiter=limit=0.85:attack=5:release=60:level=false,` : ''}${fadeF(d)}aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo${viz ? ',asplit[aout][as]' : '[aout]'}`];
   let v = '[0:v]';
   if (viz) {
     const y = S.cover ? 1040 : 520, h = S.cover ? 200 : 300;
@@ -879,6 +966,7 @@ async function runCut() {
     await getFF();
     let inp = await mountInputs();
     const dubOn = $('useDub').checked && NATIVE && S.hasAudio;
+    if ($('enhance').checked && S.hasAudio) { try { await measureGain(inp, parts); } catch (e) { console.warn('ganancia', e); GAIN = { src: null, db: 0 }; } }
     const capOn = $('captions').checked && S.hasAudio;
     // subtítulos «en cadena»: mientras el procesador de video codifica una parte, Whisper escucha la siguiente
     const capPipe = capOn && !!WH && !whBroken && !!S.src.uri && kind === 'video' && S.mode !== 'fast' && $('transMode').value === 'none' && !dubOn && S.plan !== 'quotes' && n > 1 && !!(await whStatus($('asrModel').value) || {}).native;
@@ -2101,7 +2189,7 @@ $('dlSave').onclick = async () => {
 };
 
 // ---------------- configuración y acerca de ----------------
-const APP_VERSION = '6.2';
+const APP_VERSION = '6.3';
 const ACCENT_NAMES = { aurora: 'Aurora', whatsapp: 'Verde WhatsApp', ocean: 'Océano', violet: 'Violeta', sunset: 'Atardecer', rose: 'Rosa', gold: 'Dorado' };
 const UI_DEF = { mode: 'dark', accent: 'aurora', design: 'modern', size: 'md', motion: true, glass: 'mid', swipe: true };
 let UI = { ...UI_DEF, ...store.get('ui', {}) };
@@ -3146,7 +3234,14 @@ document.addEventListener('pointerup', e => { if (e.target.closest && e.target.c
 const SV = { i: 0, n: 0, parts: [], vids: [$('svA'), $('svB')], cur: 0, raf: 0, paused: false, hold: 0, muted: false, open: false };
 function svVid() { return SV.vids[SV.cur]; }
 function svOther() { return SV.vids[1 - SV.cur]; }
-function svLoad(v, i) { const u = SV.parts[i] && SV.parts[i].url; if (!u) return; if (v.dataset.i !== String(i)) { v.dataset.i = i; v.src = u; v.load(); } }
+function svLoad(v, i, warm) {
+  const u = SV.parts[i] && SV.parts[i].url; if (!u) return;
+  if (v.dataset.i !== String(i)) {
+    v.dataset.i = i; v.dataset.warm = ''; v.src = u; v.load();
+    // «calentar» el decodificador: reproducir en silencio un instante y volver al inicio, para que arranque sin espera
+    if (warm) v.addEventListener('canplay', () => { if (v.dataset.i !== String(i) || v === svVid()) return; v.muted = true; v.play().then(() => { v.pause(); try { v.currentTime = 0; } catch {} v.dataset.warm = '1'; }).catch(() => {}); }, { once: true });
+  }
+}
 function svBarsPaint(frac) {
   const bars = $('svBars').children;
   for (let k = 0; k < bars.length; k++) bars[k].firstChild.style.width = (k < SV.i ? 100 : k > SV.i ? 0 : Math.min(100, frac * 100)) + '%';
@@ -3154,6 +3249,10 @@ function svBarsPaint(frac) {
 function svTick() {
   const v = svVid();
   svBarsPaint(v.duration ? v.currentTime / v.duration : 0);
+  // sin hueco: la siguiente arranca unos milisegundos antes de que termine la actual (lo que tarda en empezar a sonar)
+  if (!SV.paused && !SV.early && v.duration && !v.paused && v.duration - v.currentTime < 0.045 && SV.i + 1 < SV.n && svOther().dataset.i === String(SV.i + 1) && svOther().readyState >= 3) {
+    SV.early = true; svShow(SV.i + 1);
+  }
   SV.raf = SV.open ? requestAnimationFrame(svTick) : 0;
 }
 function svShow(i, autoplay = true) {
@@ -3162,14 +3261,15 @@ function svShow(i, autoplay = true) {
   $('svEnd').hidden = true;
   const next = svOther();
   // la parte pedida ya puede estar cargada en el video de reserva (paso sin pausa)
-  if (next.dataset.i === String(i)) { svVid().pause(); svVid().classList.remove('cur'); SV.cur = 1 - SV.cur; }
+  if (next.dataset.i === String(i)) { const old = svVid(); if (!SV.early) old.pause(); else setTimeout(() => old.pause(), 150); old.classList.remove('cur'); SV.cur = 1 - SV.cur; }
   else { svLoad(svVid(), i); }
   SV.i = i;
   const v = svVid(); v.classList.add('cur'); svOther().classList.remove('cur');
   v.muted = SV.muted;
   try { v.currentTime = 0; } catch {}
   if (autoplay && !SV.paused) v.play().catch(() => { SV.paused = true; $('svPaused').hidden = false; });
-  if (i + 1 < SV.n) svLoad(svOther(), i + 1); // precarga la siguiente
+  SV.early = false;
+  if (i + 1 < SV.n) svLoad(svOther(), i + 1, true); // precarga la siguiente
   $('svPart').textContent = SV.n > 1 ? tr('Parte # de #').replace('#', i + 1).replace('#', SV.n) : '';
   svBarsPaint(0);
 }
@@ -3208,7 +3308,7 @@ function closeStoryView(fromPop) {
   if (!fromPop) { try { if (history.state && history.state.sv) history.back(); } catch {} }
 }
 window.addEventListener('popstate', () => { if (SV.open) closeStoryView(true); });
-SV.vids.forEach(v => v.addEventListener('ended', () => { if (SV.open && v === svVid()) svShow(SV.i + 1); }));
+SV.vids.forEach(v => v.addEventListener('ended', () => { if (SV.open && v === svVid() && !SV.early) svShow(SV.i + 1); }));
 function svPause(on) {
   SV.paused = on; const v = svVid();
   if (on) v.pause(); else v.play().catch(() => {});
@@ -3246,3 +3346,5 @@ document.addEventListener('keydown', e => {
 { const _rr3 = renderResults; renderResults = (...a) => { const r = _rr3(...a); const n = S.job ? S.job.parts.length : 0; $('svOpenSub').textContent = n > 1 ? tr('Las # partes seguidas, a pantalla completa').replace('#', n) : tr('A pantalla completa, como en los estados'); return r; }; }
 // el saludo se vuelve a escribir al cambiar de idioma (no lo traduce el diccionario porque lleva el nombre del negocio)
 ['obLang', 'uiLang', 'setLang'].forEach(id => $(id) && $(id).addEventListener('change', () => setTimeout(paintHello, 50)));
+// solo para pruebas automáticas (index.html?debug)
+if (/[?&]debug\b/.test(location.search)) window.__dbg = { S, planParts, quietest, naturalCut, get planCache() { return planCache; } };
