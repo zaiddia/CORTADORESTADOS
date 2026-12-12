@@ -34,7 +34,7 @@ jobs:
           ffmpeg -v error -i voz.mp3 -ac 1 -ar 16000 -f f32le voz.raw
           # 8 s de música antes, música de fondo y 6 s de música al final
           ffmpeg -v error -f lavfi -i "sine=f=330:d=90,volume=0.18" -f lavfi -i "sine=f=110:d=90,volume=0.18" -f lavfi -i "anoisesrc=d=90:c=pink:a=0.04" -i voz.mp3 -filter_complex "[0][1][2]amix=3:normalize=0[m];[3]adelay=8000|8000,apad=pad_dur=6[v];[m][v]amix=2:duration=shortest:normalize=0" -ac 1 -ar 16000 -f f32le mix.raw
-          cp voz.mp3 ../out/w_voz.mp3
+          mkdir -p ../out && cp voz.mp3 ../out/w_voz.mp3
           mkdir -p ../out
           for m in base small; do
             for f in voz mix; do
