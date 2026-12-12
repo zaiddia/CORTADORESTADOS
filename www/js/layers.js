@@ -322,3 +322,11 @@ export function drawFree(g, W, H, f, accent) {
   }
   g.restore();
 }
+
+/** Descarga el modelo de subtítulos sin dejarlo cargado en memoria (para el centro de IA). */
+export async function preloadASR(which, onProgress) {
+  if (asrCache[which]) { onProgress && onProgress(1); return; }
+  const p = await loadASR(which, onProgress);
+  try { await p.dispose(); } catch {}
+  delete asrCache[which];
+}

@@ -201,3 +201,15 @@ export async function enhancePhoto(file, opts = {}) {
   const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.93));
   return new File([blob], (file.name || 'foto').replace(/\.\w+$/, '') + '-mejor.jpg', { type: 'image/jpeg' });
 }
+
+// ---------- centro de IA: qué hay descargado ----------
+export async function tjsKeys() { try { return (await (await caches.open('transformers-cache')).keys()).map(r => r.url); } catch { return []; } }
+export async function tjsHas(part, must = 'onnx') { return (await tjsKeys()).some(u => u.includes(part) && u.includes(must)); }
+export async function tjsDel(part) { try { const c = await caches.open('transformers-cache'); for (const r of await c.keys()) if (r.url.includes(part)) await c.delete(r); } catch {} }
+export async function preloadClip(onProgress) {
+  if (clipP) { onProgress && onProgress(1); return; }
+  const T = await import(TJS);
+  const p = await T.pipeline('zero-shot-image-classification', 'Xenova/clip-vit-base-patch32', { dtype: 'q8', progress_callback: e => { if (e.status === 'progress' && e.total) onProgress && onProgress(e.loaded / e.total); } });
+  try { await p.dispose(); } catch {}
+}
+export async function preloadVoices(onProgress) { await cachedBytes(KOKORO, onProgress); }

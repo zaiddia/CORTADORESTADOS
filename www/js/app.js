@@ -1,12 +1,13 @@
 import { FFmpeg } from '../ffmpeg/index.js';
 import * as A from './analysis.js';
-import { loadASR, transcribe, buildCues, renderLayers, drawFree, srcToPart } from './layers.js';
+import { loadASR, preloadASR, transcribe, buildCues, renderLayers, drawFree, srcToPart } from './layers.js';
 import { productSlide, contactSlide, groupSlides } from './products.js';
 import { beatTrack, cutGrid } from './beats.js';
 import { MODES, buildVisual, buildAudio } from './creator.js';
 import { COLLAGE_STYLES, analyzeItem, lookOf, buildCollage } from './collage.js';
 import * as MG from './musicgen.js';
 import * as AI from './ai.js';
+import * as PAL from './palette.js';
 import { masksFor } from './segment.js';
 import { KINDS, suggest, aiPrompt } from './textgen.js';
 import { tr, setLang, LANG, initI18n } from './i18n.js';
@@ -1985,7 +1986,7 @@ $('dlSave').onclick = async () => {
 };
 
 // ---------------- configuración y acerca de ----------------
-const APP_VERSION = '5.9';
+const APP_VERSION = '6.0';
 const ACCENT_NAMES = { aurora: 'Aurora', whatsapp: 'Verde WhatsApp', ocean: 'Océano', violet: 'Violeta', sunset: 'Atardecer', rose: 'Rosa', gold: 'Dorado' };
 const UI_DEF = { mode: 'dark', accent: 'aurora', design: 'modern', size: 'md', motion: true, glass: 'mid', swipe: true };
 let UI = { ...UI_DEF, ...store.get('ui', {}) };
@@ -2118,6 +2119,7 @@ $('createGrid').onclick = e => {
   else if (c === 'products') $('openProducts').click();
   else if (c === 'download') openDownloader();
   else if (c === 'agenda') openAgenda();
+  else if (c === 'ai') openAICenter();
 };
 if (DL) DL.available().then(r => { if (r.available) document.querySelectorAll('.nativeDl').forEach(x => { x.hidden = false; }); }).catch(() => {});
 // ocultar la barra cuando el teclado está abierto
@@ -2504,21 +2506,11 @@ $('gemTest').onclick = async () => {
   }
 };
 async function paintModels() {
-  const rows = [];
-  if (MAI) { try { const st = await MAI.status(); rows.push(['mus', tr('Música IA en el teléfono'), st.ready ? `${Math.round(st.bytes / 1048576)} MB` : tr('No descargado'), st.ready || st.bytes > 0]); } catch {} }
-  const kok = await AI.isCached(AI.MODEL_URLS.kokoro); rows.push(['voz', tr('Voces naturales'), kok ? '295 MB' : tr('No descargado'), kok]);
-  let tjs = false; try { tjs = (await (await caches.open('transformers-cache')).keys()).length > 0; } catch {}
-  rows.push(['tjs', tr('Subtítulos, visión y mejora de fotos'), tjs ? tr('Descargado') : tr('No descargado'), tjs]);
-  $('aiModels').innerHTML = rows.map(([k, n, sz, del]) => `<div class="aiRow"><span>${esc(n)} · <span class="muted">${esc(sz)}</span></span>${del ? `<button type="button" class="small" data-del="${k}">${esc(tr('Borrar'))}</button>` : ''}</div>`).join('');
+  const st = await aiStates();
+  const ready = AIM.filter(m => !m.online && st[m.k]).length, total = AIM.filter(m => !m.online).length;
+  $('aiModels').textContent = tr('# de # modelos descargados').replace('#', ready).replace('#', total);
 }
-$('aiModels').onclick = async e => {
-  const b = e.target.closest('[data-del]'); if (!b) return;
-  const k = b.dataset.del;
-  if (k === 'mus' && MAI) await MAI.remove();
-  if (k === 'voz') await AI.uncache(AI.MODEL_URLS.kokoro);
-  if (k === 'tjs') { try { await caches.delete('transformers-cache'); } catch {} }
-  paintModels();
-};
+$('setOpenAI').onclick = () => { $('setModal').hidden = true; openAICenter(); };
 $('setBtn').addEventListener('click', paintModels);
 
 async function nativeUpscale(file, onP) {
@@ -2667,3 +2659,260 @@ document.addEventListener('keydown', e => {
     if (navigator.vibrate) try { navigator.vibrate(8); } catch {}
   }, { passive: true });
 }
+
+// ======================= v6.0: centro de IA =======================
+const AIM = [
+  { k: 'whisper', ic: '💬', n: 'Subtítulos automáticos', d: 'Escribe palabra por palabra lo que se dice en tus videos (Whisper).', sz: 80, rec: true,
+    has: () => AI.tjsHas('whisper-base_timestamped', 'decoder_model_merged'), get: p => preloadASR('base', p), del: () => AI.tjsDel('whisper-base_timestamped') },
+  { k: 'whisperS', ic: '🎯', n: 'Subtítulos de máxima precisión', d: 'Acierta más con acentos y ruido de fondo, pero tarda más.', sz: 250,
+    has: () => AI.tjsHas('whisper-small_timestamped', 'decoder_model_merged'), get: p => preloadASR('small', p), del: () => AI.tjsDel('whisper-small_timestamped') },
+  { k: 'voz', ic: '🗣️', n: 'Voces naturales', d: 'Narración en español, portugués e inglés sin internet (Kokoro).', sz: 295, rec: true,
+    has: () => AI.isCached(AI.MODEL_URLS.kokoro), get: p => AI.preloadVoices(p), del: () => AI.uncache(AI.MODEL_URLS.kokoro) },
+  { k: 'vision', ic: '👁️', n: 'IA que mira las imágenes', d: 'Encuentra los momentos más bonitos de tus videos (CLIP).', sz: 90,
+    has: () => AI.tjsHas('clip-vit-base-patch32'), get: p => AI.preloadClip(p), del: () => AI.tjsDel('clip-vit-base-patch32') },
+  { k: 'foto', ic: '🖼️', n: 'Mejora de fotos', d: 'Agranda y aclara fotos pequeñas de productos y collages (Real-ESRGAN).', sz: 5, rec: true, native: true,
+    has: async () => (await MAI.srStatus()).ready, get: p => maiDownload(() => MAI.srPrepare(), p), del: () => MAI.srRemove() },
+  { k: 'mus', ic: '🎼', n: 'Música IA en el teléfono', d: 'Crea música original sin internet (Stable Audio 3 Small). Mejor en teléfonos con 6 GB de RAM o más.', sz: 680, native: true,
+    has: async () => (await MAI.status()).ready, get: p => maiDownload(() => MAI.prepare(), p), del: () => MAI.remove(), cancel: () => MAI.cancel() },
+  { k: 'gem', ic: '✨', n: 'Voces e ideas Gemini', d: 'Gratis con tu clave de Google. Funciona en línea, no ocupa espacio.', online: true,
+    has: async () => !!gemKey() }
+].filter(m => !m.native || MAI);
+async function maiDownload(fn, p) {
+  const sub = await MAI.addListener('progress', e => { if (e.phase === 'download') p && p(e.progress); });
+  try { await fn(); } finally { sub.remove(); }
+}
+const AIQ = { st: {}, busy: {}, prog: {}, err: {}, queue: [], running: null };
+async function aiStates() {
+  await Promise.all(AIM.map(async m => { try { AIQ.st[m.k] = !!(await m.has()); } catch { AIQ.st[m.k] = false; } }));
+  return AIQ.st;
+}
+function aiEnqueue(k) {
+  if (AIQ.busy[k] || AIQ.st[k]) return;
+  AIQ.busy[k] = true; AIQ.prog[k] = 0; AIQ.err[k] = ''; AIQ.queue.push(k); paintAI(); aiRun();
+}
+async function aiRun() {
+  if (AIQ.running) return;
+  while (AIQ.queue.length) {
+    const k = AIQ.running = AIQ.queue.shift(), m = AIM.find(x => x.k === k);
+    let last = 0;
+    try {
+      await m.get(p => { AIQ.prog[k] = p; const now = Date.now(); if (now - last > 250 || p >= 1) { last = now; paintAIRow(k); } });
+      AIQ.st[k] = true;
+      toastAI(tr('✅ «#» listo para usar sin internet.').replace('#', tr(m.n)));
+    } catch (e) {
+      AIQ.err[k] = /cancel/i.test(e && e.message) ? tr('Descarga detenida.') : tr('No se pudo descargar: #').replace('#', (e && e.message) || e);
+    }
+    AIQ.busy[k] = false; AIQ.running = null; paintAI();
+  }
+  aiRefreshAll();
+}
+function toastAI(t) { const el = $('aiNet'); if (el && !$('aiModal').hidden) el.textContent = t; else if (typeof toast === 'function') toast(t); }
+function aiRowHTML(m) {
+  const ok = AIQ.st[m.k], busy = AIQ.busy[m.k], p = AIQ.prog[m.k] || 0, err = AIQ.err[m.k];
+  const meta = m.online ? (ok ? tr('✅ Clave guardada') : tr('Falta tu clave gratuita')) : ok ? tr('✅ Lista · sin internet') : busy ? (AIQ.running === m.k ? `${tr('Descargando…')} ${Math.round(p * 100)}%` : tr('En espera…')) : `~${m.sz} MB · ${tr('No descargada')}`;
+  const btn = m.online ? `<button type="button" class="small${ok ? '' : ' primary'}" data-key>${esc(tr(ok ? 'Cambiar clave' : 'Poner clave'))}</button>`
+    : ok ? `<button type="button" class="small ghost" data-del>${esc(tr('Borrar'))}</button>`
+    : busy ? (m.cancel && AIQ.running === m.k ? `<button type="button" class="small" data-cancel>${esc(tr('Detener'))}</button>` : `<span class="spin" aria-hidden="true"></span>`)
+    : `<button type="button" class="small primary" data-get>⬇️ ${esc(tr('Descargar'))}</button>`;
+  return `<div class="aiItem${ok ? ' ok' : ''}${busy ? ' busy' : ''}" data-k="${m.k}">
+    <i class="aiIc">${m.ic}</i>
+    <div class="aiTxt"><b>${esc(tr(m.n))}${m.rec ? ` <span class="aiTag">${esc(tr('Recomendada'))}</span>` : ''}</b><small>${esc(tr(m.d))}</small>
+      <span class="aiMeta">${esc(meta)}</span>${busy ? `<div class="bar"><i style="width:${Math.round(p * 100)}%"></i></div>` : ''}${err ? `<span class="aiErr">${esc(err)}</span>` : ''}</div>
+    <div class="aiBtns">${btn}</div></div>`;
+}
+function paintAIRow(k) { const el = document.querySelector(`#aiList [data-k="${k}"]`), m = AIM.find(x => x.k === k); if (el && m) el.outerHTML = aiRowHTML(m); paintAIChips(); }
+async function paintAIHead() {
+  const off = AIM.filter(m => !m.online), ready = off.filter(m => AIQ.st[m.k]).length;
+  $('aiCount').textContent = `${ready} / ${off.length}`;
+  let used = 0; try { used = (await navigator.storage.estimate()).usage || 0; } catch {}
+  if (MAI) { try { used += (await MAI.status()).bytes || 0; used += (await MAI.srStatus()).bytes || 0; } catch {} }
+  $('aiUsed').textContent = used > 1e9 ? `${(used / 1073741824).toFixed(1)} GB` : `${Math.round(used / 1048576)} MB`;
+  const pend = off.filter(m => m.rec && !AIQ.st[m.k]);
+  $('aiAllRec').hidden = !pend.length;
+  $('aiAllRec').textContent = `⬇️ ${tr('Descargar las recomendadas')} (~${pend.reduce((a, m) => a + m.sz, 0)} MB)`;
+  const c = navigator.connection || {};
+  $('aiNet').textContent = navigator.onLine === false ? tr('📵 Sin internet: conéctate para descargar.') : (c.type === 'cellular' || c.saveData) ? tr('📶 Estás con datos móviles: es mejor descargar con Wi-Fi.') : '';
+}
+function paintAI() { if ($('aiModal').hidden) { paintAIChips(); paintAIBanner(); return; } $('aiList').innerHTML = AIM.map(aiRowHTML).join(''); paintAIHead(); paintAIChips(); paintAIBanner(); }
+async function aiRefreshAll() { await aiStates(); paintAI(); }
+async function openAICenter(focusKey) {
+  $('aiModal').hidden = false; $('aiList').innerHTML = AIM.map(aiRowHTML).join('');
+  await aiRefreshAll();
+  if (focusKey) { const el = document.querySelector(`#aiList [data-k="${focusKey}"]`); if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400); } }
+}
+$('openAI').onclick = () => openAICenter();
+$('aiBanner').onclick = () => openAICenter();
+$('aiClose').onclick = () => { $('aiModal').hidden = true; };
+$('aiModal').onclick = e => { if (e.target === $('aiModal')) $('aiModal').hidden = true; };
+$('aiAllRec').onclick = () => AIM.filter(m => m.rec && !m.online && !AIQ.st[m.k]).forEach(m => aiEnqueue(m.k));
+$('aiList').onclick = async e => {
+  const row = e.target.closest('[data-k]'); if (!row) return;
+  const k = row.dataset.k, m = AIM.find(x => x.k === k);
+  if (e.target.closest('[data-get]')) aiEnqueue(k);
+  else if (e.target.closest('[data-cancel]')) { try { await m.cancel(); } catch {} }
+  else if (e.target.closest('[data-del]')) {
+    const b = e.target.closest('[data-del]');
+    if (!b.classList.contains('confirm')) { b.classList.add('confirm'); b.textContent = tr('¿Borrar? Toca otra vez'); setTimeout(() => { if (b.isConnected) { b.classList.remove('confirm'); b.textContent = tr('Borrar'); } }, 3000); return; }
+    try { await m.del(); } catch {} AIQ.st[k] = false; paintAI();
+  } else if (e.target.closest('[data-key]')) { $('aiModal').hidden = true; paintSettings(); $('setModal').hidden = false; setTimeout(() => { $('gemKey').scrollIntoView({ block: 'center' }); $('gemKey').focus(); }, 300); }
+};
+// botón «Descargar IA» junto a cada función que la necesita
+const AI_CHIPS = [['capBox', () => $('asrModel').value === 'small' ? 'whisperS' : 'whisper'], ['voiceBox', () => 'voz'], ['visAiRow', () => 'vision', 'after'], ['musPhone', () => 'mus', 'after']];
+function paintAIChips() {
+  for (const [id, key, where] of AI_CHIPS) {
+    const host = $(id); if (!host) continue;
+    const k = key(), m = AIM.find(x => x.k === k); if (!m) continue;
+    let chip = document.querySelector(`.aiChip[data-for="${id}"]`);
+    if (!chip) { chip = document.createElement('button'); chip.type = 'button'; chip.className = 'aiChip'; chip.dataset.for = id; if (where === 'after') host.after(chip); else host.prepend(chip); chip.onclick = () => { const kk = chip.dataset.k; if (!AIQ.st[kk] && !AIQ.busy[kk]) aiEnqueue(kk); else openAICenter(kk); }; }
+    chip.dataset.k = k;
+    const hide = where === 'after' && (host.hidden || !!host.closest('[hidden]') || getComputedStyle(host).display === 'none'); if (chip.hidden !== hide) chip.hidden = hide;
+    const ok = AIQ.st[k], busy = AIQ.busy[k];
+    chip.classList.toggle('ok', !!ok);
+    chip.textContent = ok ? tr('✅ IA descargada · funciona sin internet') : busy ? `⏳ ${tr('Descargando la IA…')} ${Math.round((AIQ.prog[k] || 0) * 100)}%` : `⬇️ ${tr('Descargar la IA ahora')} (~${m.sz} MB)`;
+  }
+}
+function paintAIBanner() {
+  const off = AIM.filter(m => !m.online), ready = off.filter(m => AIQ.st[m.k]).length, rec = off.filter(m => m.rec && !AIQ.st[m.k]);
+  const anyBusy = off.some(m => AIQ.busy[m.k]);
+  if ($('aiBanner').hidden) $('aiBanner').hidden = false;
+  $('aiRing').style.setProperty('--p', `${Math.round(ready / Math.max(1, off.length) * 100)}%`);
+  $('aiRing').textContent = ready;
+  $('aiBannerT').textContent = tr('IA del teléfono · # de # listas').replace('#', ready).replace('#', off.length);
+  $('aiBannerS').textContent = anyBusy ? tr('Descargando… puedes seguir usando la app.') : rec.length ? tr('Descarga las recomendadas para usarlas sin internet.') : tr('Todo lo recomendado está listo ✓');
+  $('aiBanner').classList.toggle('done', !rec.length && !anyBusy);
+}
+$('asrModel').addEventListener('change', paintAIChips);
+aiRefreshAll();
+
+// ======================= v6.0: colores de la canción =======================
+const DYN = { cache: new WeakMap(), key: null, cur: null };
+function dynOn() { return UI.dyn !== false && UI.design !== 'minimal'; }
+function energyOf(env) {
+  if (!env || !env.length) return 0.5;
+  let mx = 0, sm = 0; for (const v of env) { sm += v; if (v > mx) mx = v; }
+  return mx ? Math.min(1, (sm / env.length) / mx / 0.75) : 0.5;
+}
+async function paletteOf(o, kind) {
+  if (DYN.cache.has(o)) return DYN.cache.get(o);
+  const pr = (async () => {
+    const url = o.file ? URL.createObjectURL(o.file) : o.uri ? fileSrc(o.uri) : null;
+    if (kind === 'audio') {
+      let cover = null;
+      if (!(o.size > 80e6)) cover = await PAL.coverOf(o.file || url);
+      if (cover) {
+        try { const bmp = await createImageBitmap(cover); const p = PAL.paletteFromSource(bmp); if (p) return { p, art: URL.createObjectURL(cover), cover: true }; } catch {}
+      }
+      const p = PAL.paletteFromSeed(o.name || '', o === S.src ? energyOf(S.env) : 0.5);
+      return { p, art: PAL.generatedArt(p, o.name || ''), cover: false, seed: true };
+    }
+    if (!url) return null;
+    const v = document.createElement('video'); v.muted = true; v.preload = 'auto'; v.playsInline = true; v.src = url;
+    await new Promise(r => { v.onloadeddata = r; v.onerror = r; setTimeout(r, 6000); });
+    if (!v.videoWidth) return null;
+    try { v.currentTime = Math.min(Math.max(1, (v.duration || 4) * 0.25), (v.duration || 2) - 0.1); } catch {}
+    await new Promise(r => { v.onseeked = r; setTimeout(r, 2500); });
+    const p = PAL.paletteFromSource(v); v.removeAttribute('src'); v.load();
+    return p ? { p, art: null } : null;
+  })().catch(() => null);
+  DYN.cache.set(o, pr); return pr;
+}
+let dynT = 0;
+function refreshTheme() { clearTimeout(dynT); dynT = setTimeout(refreshThemeNow, 60); }
+async function refreshThemeNow() {
+  let o = null, kind = 'audio';
+  if (dynOn()) {
+    if (!$('creator').hidden && CR.song) o = CR.song;
+    else if (S.src && (!$('setup').hidden || !$('results').hidden)) {
+      if (S.src.kind === 'video' && S.music) o = S.music;
+      else { o = S.src; kind = S.src.kind; }
+    }
+  }
+  if (o === DYN.key) return;
+  DYN.key = o;
+  if (!o) { DYN.cur = null; PAL.applyPalette(null); paintNP(null); return; }
+  const r = await paletteOf(o, kind);
+  if (DYN.key !== o) return;
+  DYN.cur = r;
+  PAL.applyPalette(r && r.p, document.documentElement.dataset.mode);
+  paintNP(o === S.src && kind === 'audio' ? r : null);
+}
+// la paleta generada se ajusta a la energía de la canción cuando termina el análisis
+setInterval(() => {
+  if (!DYN.cur || !DYN.cur.seed || !S.src || DYN.key !== S.src || !S.env || DYN.cur.tuned) return;
+  const p = PAL.paletteFromSeed(S.src.name || '', energyOf(S.env));
+  DYN.cur = { p, art: PAL.generatedArt(p, S.src.name || ''), seed: true, tuned: true }; DYN.cache.set(S.src, Promise.resolve(DYN.cur));
+  PAL.applyPalette(p, document.documentElement.dataset.mode); paintNP(DYN.cur);
+}, 1500);
+{ const _au = applyUI; applyUI = (...a) => { const r = _au(...a); if (DYN.cur) PAL.applyPalette(DYN.cur.p, document.documentElement.dataset.mode); DYN.key = undefined; refreshTheme(); return r; }; }
+let chipT = 0;
+new MutationObserver(() => { refreshTheme(); clearTimeout(chipT); chipT = setTimeout(paintAIChips, 120); }).observe(document.querySelector('main'), { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+for (const id of ['musicName', 'crSongName', 'fname']) new MutationObserver(refreshTheme).observe($(id), { childList: true, characterData: true, subtree: true });
+$('setDyn').onchange = () => saveUI({ dyn: $('setDyn').checked });
+{ const _ps = paintSettings; paintSettings = (...a) => { const r = _ps(...a); $('setDyn').checked = UI.dyn !== false; return r; }; }
+
+// ---------- tarjeta «Sonando» para canciones ----------
+function paintNP(r) {
+  const show = !!(r && S.src && S.src.kind === 'audio');
+  if ($('np').hidden !== !show) $('np').hidden = !show; if ($('preview').classList.contains('underNp') !== show) $('preview').classList.toggle('underNp', show);
+  if (!show) return;
+  $('npArt').src = r.art || '';
+  $('npTitle').textContent = $('title').value || S.src.name;
+  $('npSub').textContent = tr(r.cover ? 'Colores tomados de la portada' : 'Colores creados para esta canción');
+  const sw = $('npSw').children; sw[0].style.background = 'var(--c1)'; sw[1].style.background = 'var(--c2)';
+  npState();
+}
+function npState() { const m = media; const on = m && !m.paused; $('npPlay').textContent = on ? '❚❚' : '▶'; $('np').classList.toggle('playing', !!on); }
+$('npPlay').onclick = () => { if (!media) return; if (media.paused) media.play().catch(() => {}); else media.pause(); };
+
+// ---------- la interfaz se mueve con la música ----------
+const AV = { ctx: null, nodes: new WeakMap(), cur: null, raf: 0, lv: 0 };
+async function reactTo(el) {
+  if (UI.motion === false || !el) return;
+  const src = el.currentSrc || el.src || '';
+  if (!(src.startsWith('blob:') || src.startsWith(location.origin))) return; // si no, el audio quedaría mudo
+  try {
+    if (!AV.ctx) AV.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (AV.ctx.state !== 'running') await AV.ctx.resume();
+    if (AV.ctx.state !== 'running') return;
+    let n = AV.nodes.get(el);
+    if (!n) { const s = AV.ctx.createMediaElementSource(el), an = AV.ctx.createAnalyser(); an.fftSize = 256; an.smoothingTimeConstant = 0.7; s.connect(an); an.connect(AV.ctx.destination); n = { an, d: new Uint8Array(an.frequencyBinCount) }; AV.nodes.set(el, n); }
+    AV.cur = { el, ...n }; if (!AV.raf) AV.raf = requestAnimationFrame(avLoop);
+  } catch {}
+}
+const eqBars = () => document.querySelectorAll('#np .eq i');
+function avLoop() {
+  const c = AV.cur, h = { style: { setProperty: (k, v) => { for (const el of AV.tg || (AV.tg = [document.querySelector('.aura'), $('np')])) if (el) el.style.setProperty(k, v); } } };
+  if (!c || c.el.paused || c.el.ended) { AV.lv *= 0.85; h.style.setProperty('--beat', AV.lv.toFixed(3)); if (AV.lv > 0.01) { AV.raf = requestAnimationFrame(avLoop); } else { AV.raf = 0; h.style.setProperty('--beat', '0'); eqBars().forEach(b => { b.style.transform = ''; }); } return; }
+  c.an.getByteFrequencyData(c.d);
+  let bass = 0; for (let k = 1; k < 7; k++) bass += c.d[k]; bass /= 6 * 255;
+  const v = Math.max(0, (bass - 0.35) / 0.6);
+  AV.lv = v > AV.lv ? v : AV.lv * 0.9 + v * 0.1;
+  h.style.setProperty('--beat', AV.lv.toFixed(3));
+  const bars = eqBars(), N = bars.length;
+  bars.forEach((b, i) => { const k = Math.floor(2 + (i / N) ** 1.6 * 60); b.style.transform = `scaleY(${(0.15 + c.d[k] / 255 * 0.85).toFixed(3)})`; });
+  AV.raf = requestAnimationFrame(avLoop);
+}
+document.addEventListener('play', e => { if (e.target.matches && e.target.matches('#preview audio, #preview video, #musicPrev')) reactTo(e.target); if (e.target === media) npState(); }, true);
+document.addEventListener('pause', e => { if (e.target === media) npState(); }, true);
+
+// ---------- botón flotante para cortar ----------
+{
+  let goSeen = true;
+  const fabUpd = () => {
+    const show = !$('setup').hidden && !goSeen && !S.busy && $('results').hidden && !document.querySelector('.modal:not([hidden])') && !document.body.classList.contains('kbd');
+    if ($('fab').hidden !== !show) $('fab').hidden = !show;
+    const t = ($('go').textContent || tr('Cortar')).trim(); if (show && $('fabT').textContent !== t) $('fabT').textContent = t;
+  };
+  new IntersectionObserver(es => { goSeen = es[0].isIntersecting; fabUpd(); }, { rootMargin: '0px 0px -90px 0px' }).observe($('go'));
+  $('fab').onclick = () => { $('fab').hidden = true; if (navigator.vibrate) try { navigator.vibrate(10); } catch {} $('go').click(); };
+  let fq = 0; new MutationObserver(() => { if (!fq) fq = requestAnimationFrame(() => { fq = 0; fabUpd(); }); }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden', 'class'] });
+}
+
+// ---------- saludo según la hora ----------
+function paintHello() {
+  const h = new Date().getHours();
+  const t = h < 5 ? '🌙 ¡Buenas noches!' : h < 12 ? '☀️ ¡Buenos días!' : h < 19 ? '🌤️ ¡Buenas tardes!' : '🌙 ¡Buenas noches!';
+  let name = ''; try { name = (profile() || {}).name || ''; } catch {}
+  $('hello').textContent = tr(t) + (name ? ` · ${name}` : '');
+}
+paintHello(); setInterval(paintHello, 600000);

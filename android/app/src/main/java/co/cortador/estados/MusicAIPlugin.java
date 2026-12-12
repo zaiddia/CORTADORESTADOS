@@ -155,13 +155,39 @@ public class MusicAIPlugin extends Plugin {
     private static final String SR_URL = "https://huggingface.co/jonathanst29/tinier-upscale-models/resolve/main/realesr-general-x4v3.onnx";
     private OrtSession srSession = null;
 
+    private File srModel() { return new File(dir().getParentFile(), "realesr-general-x4v3.onnx"); }
+
+    /** Estado del modelo de mejora de fotos (para el centro de IA). */
+    @PluginMethod
+    public void srStatus(PluginCall call) {
+        File m = srModel(); JSObject r = new JSObject();
+        r.put("ready", m.exists() && m.length() > 1000000); r.put("bytes", m.exists() ? m.length() : 0); call.resolve(r);
+    }
+
+    @PluginMethod
+    public void srPrepare(PluginCall call) {
+        cancel = false;
+        ex.execute(() -> {
+            try {
+                File model = srModel();
+                if (!model.exists() || model.length() < 1000000) { File tmp = new File(model.getAbsolutePath() + ".part"); download(SR_URL, tmp, new long[]{0}, 4900000); tmp.renameTo(model); }
+                progress("download", 1); call.resolve();
+            } catch (Throwable e) { call.reject(e.getMessage() == null ? "error" : e.getMessage()); }
+        });
+    }
+
+    @PluginMethod
+    public void srRemove(PluginCall call) {
+        srSession = null; File m = srModel(); m.delete(); new File(m.getAbsolutePath() + ".part").delete(); call.resolve();
+    }
+
     @PluginMethod
     public void upscale(PluginCall call) {
         String path = call.getString("path");
         int maxIn = call.getInt("maxSide", 512), outMax = call.getInt("outMax", 1600);
         ex.execute(() -> {
             try {
-                File model = new File(dir().getParentFile(), "realesr-general-x4v3.onnx");
+                File model = srModel();
                 if (!model.exists() || model.length() < 1000000) { File tmp = new File(model.getAbsolutePath() + ".part"); download(SR_URL, tmp, new long[]{0}, 4900000); tmp.renameTo(model); }
                 OrtEnvironment env = OrtEnvironment.getEnvironment();
                 if (srSession == null) {

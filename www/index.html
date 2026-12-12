@@ -47,9 +47,11 @@ button:disabled{opacity:.5;cursor:default}
 </style>
 </head>
 <body>
+<div class="aura" aria-hidden="true"><i></i><i></i><i></i></div>
 <main>
   <div class="top"><div class="brand" aria-hidden="true"><svg viewBox="0 0 32 32" width="34" height="34"><defs><linearGradient id="bg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3cf08f"/><stop offset=".55" stop-color="#14c8ff"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs><rect width="32" height="32" rx="10" fill="url(#bg1)"/><circle cx="11" cy="11" r="3.6" fill="none" stroke="#06121a" stroke-width="2.4"/><circle cx="11" cy="21" r="3.6" fill="none" stroke="#06121a" stroke-width="2.4"/><path d="M13.8 13.2 25 22M13.8 18.8 25 10" stroke="#06121a" stroke-width="2.4" stroke-linecap="round"/></svg></div><span class="sp"></span><button type="button" id="proBtn" class="small">⭐ Pro</button><button type="button" id="setBtn" class="iconBtn" aria-label="Configuración"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button><select id="uiLang" data-notr aria-label="Idioma"><option value="es">ES</option><option value="pt">PT</option><option value="en">EN</option></select></div>
   <style>.top{display:flex;gap:8px;justify-content:flex-end}.top select{width:auto;min-height:38px;padding:6px 10px}.top button{background:var(--warn);color:#2a1a00}</style>
+  <p class="hello" id="hello" aria-live="polite"></p>
   <h1>Cortador para Estados de WhatsApp</h1>
   <p class="muted">Corta, subtitula y mejora tus videos y canciones para los estados. Todo se procesa en tu teléfono.</p>
 
@@ -69,7 +71,9 @@ button:disabled{opacity:.5;cursor:default}
       <button type="button" id="openDownloader" hidden><i class="ic" aria-hidden="true">🔗</i><b>Descargar de un enlace</b><span>YouTube, TikTok, Instagram, Facebook y más</span></button>
       <button type="button" id="openAgenda"><i class="ic" aria-hidden="true">📅</i><b>Agenda</b><span>Plan de la semana y recordatorios</span></button>
       <button type="button" id="openProfile"><i class="ic" aria-hidden="true">🏪</i><b>Mi negocio</b><span>Logo, WhatsApp y colores</span></button>
+      <button type="button" id="openAI"><i class="ic" aria-hidden="true">🧠</i><b>Modelos de IA</b><span>Descarga las IA para usarlas sin internet</span></button>
     </div>
+    <button type="button" class="aiBanner" id="aiBanner" hidden><span class="aiRing" id="aiRing"></span><span><b id="aiBannerT">IA del teléfono</b><small id="aiBannerS"></small></span><span class="go">Descargar ›</span></button>
     <style>.tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:14px}
     .tools button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;border-radius:14px;background:var(--field);border:1px solid var(--line);padding:12px 14px;min-height:64px}
     .tools button span{font-weight:400;font-size:13px;color:var(--muted)}</style>
@@ -100,6 +104,13 @@ button:disabled{opacity:.5;cursor:default}
   </style>
   <section class="card" id="setup" hidden>
     <h2 id="fname">Archivo</h2>
+    <div class="np" id="np" hidden>
+      <div class="npArt"><img id="npArt" alt=""><button type="button" class="npPlay" id="npPlay" aria-label="Reproducir">▶</button></div>
+      <div class="npInfo"><b id="npTitle"></b><span id="npSub">Colores tomados de la canción</span>
+        <div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="npSw" id="npSw"><i></i><i></i></div>
+      </div>
+    </div>
     <div class="preview" id="preview"></div>
     <p class="muted" id="fmeta" style="margin-top:8px"></p>
 
@@ -612,6 +623,7 @@ button:disabled{opacity:.5;cursor:default}
       <button type="button" data-c="products"><i>🛍️</i><b>Estado de productos</b></button>
       <button type="button" data-c="download" class="nativeDl" hidden><i>🔗</i><b>Descargar de un enlace</b></button>
       <button type="button" data-c="agenda"><i>📅</i><b>Agenda</b></button>
+      <button type="button" data-c="ai"><i>🧠</i><b>Modelos de IA</b></button>
     </div>
     <div class="row"><button type="button" id="createClose">Cerrar</button></div>
   </div>
@@ -658,6 +670,17 @@ button:disabled{opacity:.5;cursor:default}
     <div class="row"><button type="button" class="primary" id="privClose">Entendido</button></div>
   </div>
 </div>
+<div class="modal" id="aiModal" hidden role="dialog" aria-modal="true" aria-labelledby="aiTitle">
+  <div class="mbox">
+    <h2 id="aiTitle">🧠 Modelos de IA</h2>
+    <p class="muted" style="margin-top:-4px">Se descargan una sola vez y luego funcionan sin internet. Puedes borrarlos cuando quieras para liberar espacio.</p>
+    <div class="aiTop"><div><b id="aiCount">0 / 0</b><span>listas</span></div><div><b id="aiUsed">0 MB</b><span>en el teléfono</span></div><button type="button" class="primary small" id="aiAllRec">⬇️ Descargar las recomendadas</button></div>
+    <p class="toast" id="aiNet"></p>
+    <div class="aiList" id="aiList"></div>
+    <div class="row"><button type="button" id="aiClose">Cerrar</button></div>
+  </div>
+</div>
+<button type="button" class="fab" id="fab" hidden><span class="fabIc">✂️</span><span id="fabT">Cortar</span></button>
 <div class="modal" id="setModal" hidden role="dialog" aria-modal="true" aria-labelledby="setTitle">
   <div class="mbox">
     <h2 id="setTitle">⚙️ Configuración</h2>
@@ -705,6 +728,8 @@ button:disabled{opacity:.5;cursor:default}
       <p class="toast" id="gemMsg"></p>
       <label style="margin-top:12px">Modelos descargados</label>
       <div id="aiModels" class="muted"></div>
+      <div class="row"><button type="button" class="small primary" id="setOpenAI">🧠 Abrir el centro de IA</button></div>
+      <label class="chk"><input type="checkbox" id="setDyn" checked><span>Colores de la canción<small>La app toma los colores de la portada de la canción o del video que estás usando.</small></span></label>
     </div>
     <div class="setSec"><h3>Copia de seguridad</h3>
       <p class="muted">Guarda tus estilos, datos del negocio, agenda, ajustes y estadísticas en un archivo para pasarlos a otro teléfono.</p>
