@@ -27,9 +27,14 @@ jobs:
           curl -sL -o small.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin
           curl -sL -o vad.bin https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v6.2.0.bin
           ls -la *.bin
-          # voz sola, y voz con 8 s de música antes y música de fondo
-          ffmpeg -v error -i ../speech.mp3 -ac 1 -ar 16000 -f f32le voz.raw
-          ffmpeg -v error -f lavfi -i "sine=f=330:d=60,volume=0.25" -f lavfi -i "sine=f=110:d=60,volume=0.25" -i ../speech.mp3 -filter_complex "[0][1]amix=2[m];[2]adelay=8000|8000[v];[m][v]amix=2:duration=shortest:normalize=0" -ac 1 -ar 16000 -f f32le mix.raw
+          # narración en español con texto conocido (gTTS; si falla, eSpeak)
+          pip install -q gTTS || true
+          python3 -c "from gtts import gTTS; gTTS(open('texto.txt').read(), lang='es', tld='com.mx').save('voz.mp3')" || (sudo apt-get install -y -q espeak-ng >/dev/null && espeak-ng -v es-419 -s 150 -f texto.txt -w voz.wav && ffmpeg -v error -i voz.wav voz.mp3)
+          ffprobe -v error -show_entries format=duration -of csv=p=0 voz.mp3
+          ffmpeg -v error -i voz.mp3 -ac 1 -ar 16000 -f f32le voz.raw
+          # 8 s de música antes, música de fondo y 6 s de música al final
+          ffmpeg -v error -f lavfi -i "sine=f=330:d=90,volume=0.18" -f lavfi -i "sine=f=110:d=90,volume=0.18" -f lavfi -i "anoisesrc=d=90:c=pink:a=0.04" -i voz.mp3 -filter_complex "[0][1][2]amix=3:normalize=0[m];[3]adelay=8000|8000,apad=pad_dur=6[v];[m][v]amix=2:duration=shortest:normalize=0" -ac 1 -ar 16000 -f f32le mix.raw
+          cp voz.mp3 ../out/w_voz.mp3
           mkdir -p ../out
           for m in base small; do
             for f in voz mix; do
