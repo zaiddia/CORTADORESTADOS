@@ -39,9 +39,29 @@ const S = {
   start: 0, end: 0,
   limit: store.get('limit', 60),
   mode: store.get('mode', NATIVE ? 'exact' : 'fast'),
-  plan: 'all', quality: store.get('quality', 'wa'),
+  plan: 'all', quality: store.get('quality', 'wa'), dest: store.get('dest', 'wa'),
   job: null, busy: false, analyzing: null
 };
+// Redes donde se publica: duraciones permitidas, textos y app para compartir.
+const DESTS = {
+  wa: { name: 'WhatsApp', lens: [15, 30, 60, 90], def: 60, one: 'estado', many: 'estados', post: 'Subir a mi estado', cont: 'Continúa en el siguiente estado ➡️', vertical: false,
+        note: 'Los estados aceptan hasta 90 s, pero algunos WhatsApp todavía cortan en 60 s.' },
+  ig: { name: 'Instagram', lens: [15, 30, 60], def: 60, one: 'historia', many: 'historias', post: 'Publicar en Instagram', cont: 'Continúa en la siguiente historia ➡️', vertical: true,
+        pkg: 'com.instagram.android', note: 'Cada historia admite hasta 60 s. Formato vertical 9:16 recomendado.' },
+  fb: { name: 'Facebook', lens: [15, 30, 60], def: 60, one: 'historia', many: 'historias', post: 'Publicar en Facebook', cont: 'Continúa en la siguiente historia ➡️', vertical: true,
+        pkg: 'com.facebook.katana|com.facebook.lite', note: 'Las historias de Facebook admiten hasta 60 s. Formato vertical 9:16 recomendado.' },
+  tt: { name: 'TikTok', lens: [60, 90, 180, 600], def: 180, one: 'parte', many: 'partes', post: 'Publicar en TikTok', cont: 'Parte siguiente en mi perfil ➡️', vertical: true,
+        pkg: 'com.zhiliaoapp.musically|com.ss.android.ugc.trill', note: 'TikTok acepta videos largos; aquí se cortan en una serie «Parte 1, Parte 2…» para enganchar.' },
+  yt: { name: 'YouTube', lens: [60, 90, 180], def: 180, one: 'short', many: 'shorts', post: 'Publicar en YouTube', cont: 'Parte siguiente en mi canal ➡️', vertical: true,
+        pkg: 'com.google.android.youtube', note: 'Los Shorts pueden durar hasta 3 min (vertical o cuadrado). Con música con derechos, solo 60 s.' },
+  tg: { name: 'Telegram', lens: [15, 30, 60], def: 60, one: 'historia', many: 'historias', post: 'Publicar en Telegram', cont: 'Continúa en la siguiente historia ➡️', vertical: true,
+        pkg: 'org.telegram.messenger|org.telegram.messenger.web', note: 'Las historias de Telegram admiten hasta 60 s.' }
+};
+if (!DESTS[S.dest]) S.dest = 'wa';
+function dest() { return DESTS[S.dest] || DESTS.wa; }
+function jobDest() { return DESTS[(S.job && S.job.dest) || S.dest] || DESTS.wa; }
+function fmtLimit(v) { return v >= 60 && v % 60 === 0 ? `${v / 60} min` : `${v} s`; }
+{ const d = DESTS[S.dest]; const v = store.get('limit_' + S.dest, null) ?? (S.dest === 'wa' ? S.limit : d.def); S.limit = d.lens.includes(v) ? v : d.def; }
 const SAFETY = 2;
 const BITRATE = { data: 1100, wa: 2500, hd: 5000 };
 const profile = () => store.get('perfil', {});
@@ -134,7 +154,7 @@ $('reset').onclick = () => { if (S.busy) return; S.src = null; $('setup').hidden
 let media = null, analyzeToken = 0;
 async function loadSource(o) {
   o.kind = ((o.mime || '').startsWith('audio') || AUDIO_RE.test(o.name)) ? 'audio' : 'video';
-  Object.assign(S, { src: o, env: null, hasAudio: true, analyzed: false, vf: null, vfKey: '', kf: null, fps: 0 }); S.words.clear();
+  Object.assign(S, { src: o, env: null, hasAudio: true, analyzed: false, vf: null, vfKey: '', kf: null, fps: 0 }); S.words.clear(); WC.clear(); wPre = null;
   for (const id of ['products', 'profile', 'pick', 'results']) $(id).hidden = true;
   $('setup').hidden = false; $('prog').hidden = true;
   $('fname').textContent = o.name;
@@ -179,7 +199,7 @@ async function analyze(onlyDuration) {
       if (token === analyzeToken) S.env = env;
     }
     if (token !== analyzeToken) return;
-    S.analyzed = true; if (!S.busy) $('prog').hidden = true;
+    S.analyzed = true; if (!S.busy) $('prog').hidden = true; schedulePrefetch(800);
     drawStrip(); updatePlan();
   } catch (e) { console.warn('analyze', e); if (token === analyzeToken) { S.analyzed = true; updatePlan(); } if (!S.busy) $('prog').hidden = true; }
 }
@@ -390,7 +410,7 @@ function updatePlan() {
   if (!parts.length && S.plan === 'quotes') txt = tr('Toca «Cortar»: la app escuchará el tramo y elegirá las frases más potentes.');
   else if (!parts.length) txt = S.plan === 'best' ? (vfPending || !S.analyzed ? 'Buscando los mejores momentos…' : 'El tramo es muy corto.') : 'El tramo elegido está vacío.';
   else {
-    txt = `${parts.length} ${parts.length === 1 ? 'estado' : 'estados'} de hasta ${S.limit} s`;
+    txt = `${parts.length} ${tr(parts.length === 1 ? dest().one : dest().many)} ${tr('de hasta')} ${fmtLimit(S.limit)}`;
     if (S.plan === 'best') txt += ` · los mejores momentos de ${fmt(S.start)}–${fmt(S.end)}`;
     else if (S.plan === 'quotes') txt += ' · frases clave con subtítulos';
     else txt += ` · tramo ${fmt(S.start)}–${fmt(S.end)} (${fmt(tot)})`;
@@ -408,7 +428,7 @@ function segCtl(id, key, onChange, num) {
   el.onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; S[key] = num ? +b.dataset.v : b.dataset.v; if (key !== 'plan') store.set(key, S[key]); paint(); onChange && onChange(); };
   paint(); return paint;
 }
-segCtl('limitCtl', 'limit', () => { $('limitNote').hidden = S.limit !== 90; updatePlan(); }, true);
+segCtl('limitCtl', 'limit', () => { store.set('limit_' + S.dest, S.limit); paintDestNote(); updatePlan(); }, true);
 const paintMode = segCtl('modeCtl', 'mode', () => { updateUI(); updatePlan(); });
 segCtl('planCtl', 'plan', () => { updateUI(); updatePlan(); });
 segCtl('qualCtl', 'quality', updateUI);
@@ -417,7 +437,7 @@ function needsVideoEncode() {
   return $('frame').value !== 'none' || $('bgMode').value !== 'none' || $('useStickers').checked || ($('useFree').checked && S.free.length > 0) || $('enhanceImg').checked || $('stabilize').checked || !!$('hook').value || $('cont').checked || $('label').checked || $('captions').checked || $('useLogo').checked || $('useCta').checked || ($('condense').checked && S.plan === 'all');
 }
 function updateUI() {
-  $('limitNote').hidden = S.limit !== 90;
+  paintDestNote();
   $('bestBox').hidden = S.plan !== 'best';
   $('quotesBox').hidden = S.plan !== 'quotes';
   if (S.plan === 'quotes' && !$('captions').checked) { $('captions').checked = true; }
@@ -537,25 +557,108 @@ function mergeRanges(parts) {
   for (const [a, b] of r) { const l = out[out.length - 1]; if (l && a <= l[1] + 1) l[1] = Math.max(l[1], b); else out.push([a, b]); }
   return out;
 }
-async function ensureWords(parts, inp, onP) {
-  const model = $('asrModel').value, lang = $('asrLang').value;
+// Subtítulos: en el teléfono se usa Whisper nativo (whisper.cpp, varios núcleos y detector de voz) — mucho más rápido.
+// Si no está disponible, se usa la versión web (más lenta).
+const WH = NATIVE ? window.capacitorExports.registerPlugin('Whisper') : null;
+const WH_LANG = { spanish: 'es', english: 'en', portuguese: 'pt', auto: 'auto' };
+let whBroken = false;
+async function whStatus(model) { if (!WH || whBroken) return null; try { return await WH.status({ model }); } catch { return null; } }
+async function whEnsureModel(model, quiet) {
+  const st = await whStatus(model);
+  if (!st || !st.native) return false;
+  if (st.ready) return true;
+  if (!quiet) setStatus('Descargando el modelo de subtítulos rápidos (una sola vez)…', 0);
+  const sub = await WH.addListener('progress', e => { if (e.phase === 'download' && !quiet) setStatus(`Descargando el modelo de subtítulos rápidos… ${Math.round(e.progress * 100)}%`, e.progress); });
+  try { await WH.prepare({ model }); return true; } finally { sub.remove(); }
+}
+/** Transcribe un tramo con Whisper nativo. Añade 0,6 s a cada lado para no cortar palabras y luego filtra. */
+async function whRange(a, b, model, lang, quiet, label) {
+  const pad = 0.6, from = Math.max(0, a - pad), to = Math.min(S.src.duration || b + pad, b + pad);
+  const sub = quiet ? null : await WH.addListener('progress', e => {
+    if (e.phase === 'asr') setStatus(`${label}${Math.round(e.progress * 100)}%`, e.progress);
+    else if (e.phase === 'decode') setStatus(`${label}leyendo el audio…`, null);
+  });
+  try {
+    const r = await WH.transcribe({ uri: S.src.uri, from, to, lang: WH_LANG[lang] || 'auto', model, vad: true });
+    console.log('whisper nativo', r.variant, r.threads, 'audio', r.audioSec, 's en', r.asrMs, 'ms');
+    return (r.words || []).filter(w => w.w && !/^\[.*\]$|^\(.*\)$/.test(w.w.trim()) && w.s >= a - 0.05 && w.s < b);
+  } finally { sub && sub.remove(); }
+}
+// Caché de transcripción: por modelo e idioma, guarda qué tramos ya se escucharon y sus palabras.
+const WC = new Map();
+function wcOf(model, lang) { const k = model + '|' + lang; if (!WC.has(k)) WC.set(k, { ivs: [], words: [], fl: [] }); return WC.get(k); }
+function wcGaps([a, b], ivs) {
+  const out = []; let t = a;
+  for (const [x, y] of ivs) { if (y <= t) continue; if (x >= b) break; if (x > t + 0.05) out.push([t, Math.min(x, b)]); t = Math.max(t, y); if (t >= b) break; }
+  if (b - t > 0.05) out.push([t, b]);
+  return out.filter(([x, y]) => y - x > 0.25);
+}
+function wcAdd(c, a, b, words) {
+  for (const w of words) if (!c.words.some(v => v.w === w.w && Math.abs(v.s - w.s) < 0.35)) c.words.push(w);
+  c.words.sort((x, y) => x.s - y.s);
+  const ivs = [...c.ivs, [a, b]].sort((x, y) => x[0] - y[0]), m = [];
+  for (const iv of ivs) { const l = m[m.length - 1]; if (l && iv[0] <= l[1] + 0.05) l[1] = Math.max(l[1], iv[1]); else m.push(iv.slice()); }
+  c.ivs = m;
+}
+async function ensureWords(parts, inp, quiet) {
+  const model = $('asrModel').value, lang = $('asrLang').value, c = wcOf(model, lang);
   const ranges = mergeRanges(parts);
-  const need = ranges.filter(([a, b]) => !S.words.has(`${model}|${lang}|${a.toFixed(2)}-${b.toFixed(2)}`));
+  // si ya se está escuchando ese tramo en segundo plano, se espera en vez de repetirlo
+  for (const r of ranges) for (const f of c.fl.slice()) if (f.a < r[1] && f.b > r[0]) { try { await f.p; } catch {} }
+  const need = ranges.flatMap(r => wcGaps(r, c.ivs));
   if (need.length) {
-    setStatus('Preparando los subtítulos (la primera vez descarga el modelo)…', 0);
-    const pipe = await loadASR(model, p => setStatus(`Descargando el modelo de subtítulos… ${Math.round(p * 100)}%`, p));
-    let i = 0;
-    for (const [a, b] of need) {
-      setStatus(`Escuchando el audio para los subtítulos${need.length > 1 ? ` (${i + 1} de ${need.length})` : ''}…`, i / need.length);
-      const pcm = await readPCM(inp.src, 16000, a, b - a);
-      const words = pcm ? await transcribe(pipe, pcm, a, lang) : [];
-      S.words.set(`${model}|${lang}|${a.toFixed(2)}-${b.toFixed(2)}`, words); i++;
+    let done = false;
+    if (WH && S.src.uri && !whBroken) {
+      try {
+        if (await whEnsureModel(model, quiet)) {
+          let i = 0;
+          for (const [a, b] of need) {
+            const label = tr('Escuchando el audio para los subtítulos') + (need.length > 1 ? ` (${i + 1}/${need.length})` : '') + '… ';
+            if (!quiet) setStatus(label, i / need.length);
+            wcAdd(c, a, b, await whRange(a, b, model, lang, quiet, label)); i++;
+          }
+          done = true;
+        }
+      } catch (e) {
+        console.warn('whisper nativo falló', e);
+        if (quiet) throw e; // en segundo plano no se usa ffmpeg (está ocupado); se reintenta luego
+        whBroken = true;
+      }
+    }
+    if (!done) {
+      if (!inp) inp = await mountInputs();
+      setStatus('Preparando los subtítulos (la primera vez descarga el modelo)…', 0);
+      const pipe = await loadASR(model, p => setStatus(`Descargando el modelo de subtítulos… ${Math.round(p * 100)}%`, p));
+      let i = 0;
+      for (const [a, b] of need) {
+        setStatus(`Escuchando el audio para los subtítulos${need.length > 1 ? ` (${i + 1} de ${need.length})` : ''}…`, i / need.length);
+        const pcm = await readPCM(inp.src, 16000, a, b - a);
+        wcAdd(c, a, b, pcm ? await transcribe(pipe, pcm, a, lang) : []); i++;
+      }
     }
   }
-  const all = [];
-  for (const [a, b] of ranges) all.push(...(S.words.get(`${model}|${lang}|${a.toFixed(2)}-${b.toFixed(2)}`) || []));
-  return all;
+  return c.words.filter(w => ranges.some(([a, b]) => w.s >= a - 0.05 && w.s < b));
 }
+// Escucha el tramo en segundo plano apenas se activan los subtítulos (solo con Whisper nativo y el modelo ya descargado),
+// así al tocar «Cortar» casi todo está listo.
+let wPre = null;
+async function prefetchCaptions() {
+  wPre = null;
+  if (!WH || whBroken || !S.src || !S.src.uri || S.busy || !$('captions').checked || !S.hasAudio || S.src.kind !== 'video' && S.src.kind !== 'audio') return;
+  const model = $('asrModel').value, lang = $('asrLang').value, st = await whStatus(model);
+  if (!st || !st.native || !st.ready) return;
+  const token = {}, src = S.src, c = wcOf(model, lang); wPre = token;
+  const from = S.plan === 'all' ? S.start : 0, to = S.plan === 'all' ? S.end : (S.src.duration || 0);
+  for (let t = from; t < to - 0.3; t += 45) {
+    for (const [a, b] of wcGaps([t, Math.min(to, t + 45)], c.ivs)) {
+      if (wPre !== token || S.src !== src || S.busy) return;
+      const f = { a, b, p: whRange(a, b, model, lang, true, '') }; c.fl.push(f);
+      try { wcAdd(c, a, b, await f.p); } catch (e) { console.warn('prefetch', e); return; } finally { c.fl.splice(c.fl.indexOf(f), 1); }
+    }
+  }
+}
+let wPreT = 0;
+function schedulePrefetch(ms = 1200) { clearTimeout(wPreT); wPreT = setTimeout(prefetchCaptions, ms); }
 function waLink() { const d = (profile().phone || '').replace(/\D/g, ''); return d ? 'https://wa.me/' + d : ''; }
 function stickersOpt() {
   if (!$('useStickers').checked) return {};
@@ -565,7 +668,7 @@ function stickersOpt() {
 function hookTexts(part, i, n) {
   const out = [], h = $('hook').value === 'custom' ? $('hookText').value.trim() : $('hook').value;
   if (h && i === 1) out.push({ s: 0, e: Math.min(2.2, part.dur), text: tr(h), style: 'tag', y: 0.15 });
-  if ($('cont').checked && i < n) out.push({ s: Math.max(0, part.dur - 2.2), e: part.dur, text: tr('Continúa en el siguiente estado ➡️'), style: 'tag', y: 0.9 });
+  if ($('cont').checked && i < n) out.push({ s: Math.max(0, part.dur - 2.2), e: part.dur, text: tr(dest().cont), style: 'tag', y: 0.9 });
   return out;
 }
 function ctaText() { const p = profile(); return [p.cta || 'Escríbeme para hacer tu pedido', p.phone || ''].filter(Boolean).join('\n'); }
@@ -721,7 +824,7 @@ async function saveBytes(job, i, bytes) {
 }
 function saveHistory(job) {
   const h = store.get('historial', []).filter(j => j.id !== job.id);
-  h.unshift({ id: job.id, base: job.base, date: job.date, limit: job.limit, parts: job.parts.map(p => ({ name: p.name, path: p.path || null })) });
+  h.unshift({ id: job.id, base: job.base, date: job.date, limit: job.limit, dest: job.dest, parts: job.parts.map(p => ({ name: p.name, path: p.path || null })) });
   h.splice(12).forEach(deleteJobFiles);
   store.set('historial', h); renderHistory();
 }
@@ -769,14 +872,28 @@ async function runCut() {
     const parts = planParts(); if (!parts.length) throw new Error('no hay nada que cortar en el tramo elegido');
     if ($('useMusic').checked && !S.music) { $('useMusic').checked = false; updateUI(); }
     const base = S.src.name.replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N} _-]+/gu, '').trim().slice(0, 40) || 'estado';
-    const job = { id: 'j' + Date.now().toString(36), base, date: Date.now(), limit: S.limit, parts: [] };
+    const job = { id: 'j' + Date.now().toString(36), base, date: Date.now(), limit: S.limit, dest: S.dest, parts: [] };
     const n = parts.length, kind = S.src.kind, [W, H] = outDims();
     const cums = parts.map((_, i) => parts.slice(0, i).reduce((a, p) => a + p.dur, 0));
     FP.n = n; FP.i = 0; FP.chain = n > 1 && parts.every((p, i) => i === 0 || Math.abs(p.segs[0][0] - parts[i - 1].segs[parts[i - 1].segs.length - 1][1]) < 0.05);
     await getFF();
     let inp = await mountInputs();
     const dubOn = $('useDub').checked && NATIVE && S.hasAudio;
-    const words = $('captions').checked && S.hasAudio ? await ensureWords(parts, inp) : null;
+    const capOn = $('captions').checked && S.hasAudio;
+    // subtítulos «en cadena»: mientras el procesador de video codifica una parte, Whisper escucha la siguiente
+    const capPipe = capOn && !!WH && !whBroken && !!S.src.uri && kind === 'video' && S.mode !== 'fast' && $('transMode').value === 'none' && !dubOn && S.plan !== 'quotes' && n > 1 && !!(await whStatus($('asrModel').value) || {}).native;
+    if (capPipe) await whEnsureModel($('asrModel').value);
+    const words = capOn && !capPipe ? await ensureWords(parts, inp) : null;
+    let wNext = capPipe ? ensureWords([parts[0]], inp, true) : null;
+    const wordsFor = async i => {
+      if (!capPipe) return words;
+      let w;
+      if (i === 0) setStatus(tr('Escuchando el audio para los subtítulos') + '…', null);
+      try { w = await wNext; } catch { w = await ensureWords([parts[i]], inp); }
+      wNext = i + 1 < n ? ensureWords([parts[i + 1]], inp, true) : null;
+      if (wNext) wNext.catch(() => {});
+      return w;
+    };
     const dubWords = dubOn ? (words || await ensureWords(parts, inp)) : null;
     const dub = dubOn ? await prepareDub(parts, dubWords) : null;
     if ($('captions').checked && !S.hasAudio) toast('Este video no tiene audio: no se pueden crear subtítulos.');
@@ -837,7 +954,7 @@ async function runCut() {
     } else {
       for (let i = 0; i < n; i++) {
         const part = parts[i]; FP.i = i;
-        const allLayers = await layersFor(part, i + 1, n, words, W, H);
+        const allLayers = await layersFor(part, i + 1, n, await wordsFor(i), W, H);
         const layers = bgOn ? null : allLayers; // con cambio de fondo, las capas van encima al final
         const rf = $('frame').value === 'reframe' ? reframePath(part) : null;
         let done = false;
@@ -875,6 +992,7 @@ async function runCut() {
     setStatus('No se pudo procesar: ' + (err.message || err) + '. Prueba con un tramo más corto o menos opciones.', 0);
   }
   if (!BATCH.running) bg.stop();
+  if (WH) WH.release().catch(() => {});
   S.busy = false; $('go').disabled = false; $('reset').disabled = false;
   return ok;
 }
@@ -1058,7 +1176,7 @@ function renderResults() {
       <video src="${esc(o.url)}#t=0.1" controls playsinline preload="metadata" data-i="${i}"></video>
       <div class="info"><b>Parte ${i + 1}</b><span class="tag" id="d${i}">…</span></div>
       <div class="acts">${NATIVE
-        ? `<button class="primary" data-status="${i}" type="button">Subir a mi estado</button><button data-save="${i}" type="button">Guardar</button>`
+        ? `<button class="primary" data-status="${i}" type="button">${esc(tr(jobDest().post))}</button><button data-save="${i}" type="button">Guardar</button>`
         : `<button class="primary" data-share="${i}" type="button">Compartir</button><a href="${esc(o.url)}" download="${esc(o.name)}">Guardar</a>`}</div>
     </div>`).join('');
   $('parts').querySelectorAll('video').forEach(v => v.addEventListener('loadedmetadata', () => {
@@ -1070,7 +1188,7 @@ function renderResults() {
 }
 async function publishOne(i) {
   const o = S.job.parts[i];
-  if (NATIVE) await WA.shareToStatus({ path: o.path, app: waApp });
+  if (NATIVE) { const d = jobDest(); if (d.pkg) await WA.shareFiles({ paths: [o.path], pkg: d.pkg }); else await WA.shareToStatus({ path: o.path, app: waApp }); }
   else {
     const files = [o.file];
     if (!(navigator.canShare && navigator.canShare({ files }))) throw new Error('Este navegador no permite compartir archivos: usa «Guardar» y súbelo desde WhatsApp.');
@@ -1081,12 +1199,12 @@ async function publishOne(i) {
 $('parts').onclick = async e => {
   const b = e.target.closest('button'); if (!b) return;
   try {
-    if (b.dataset.share != null || b.dataset.status != null) { await publishOne(+(b.dataset.share ?? b.dataset.status)); b.textContent = NATIVE ? 'Abierto en WhatsApp ✓' : 'Compartido ✓'; }
+    if (b.dataset.share != null || b.dataset.status != null) { await publishOne(+(b.dataset.share ?? b.dataset.status)); b.textContent = NATIVE ? tr('Abierto en #').replace('#', jobDest().name) + ' ✓' : tr('Compartido ✓'); }
     if (b.dataset.save != null) { const o = S.job.parts[+b.dataset.save]; await WA.saveToGallery({ path: o.path, name: o.name }); b.textContent = 'Guardado ✓'; b.disabled = true; }
   } catch (err) { if (err.name !== 'AbortError') toast(err.message || 'No se pudo completar'); }
 };
 $('shareAll').onclick = async () => {
-  try { if (NATIVE) await WA.shareFiles({ paths: S.job.parts.map(o => o.path), app: waApp }); else await navigator.share({ files: S.job.parts.map(o => o.file) }); }
+  try { if (NATIVE) await WA.shareFiles({ paths: S.job.parts.map(o => o.path), app: waApp, ...(jobDest().pkg ? { pkg: jobDest().pkg } : {}) }); else await navigator.share({ files: S.job.parts.map(o => o.file) }); }
   catch (err) { if (err.name !== 'AbortError') toast(err.message || 'No se pudo compartir'); }
 };
 
@@ -1132,7 +1250,7 @@ if (NATIVE) {
     if (r.whatsapp && r.business) {
       const d = document.createElement('div'); d.className = 'grp';
       d.innerHTML = '<h3>PUBLICAR CON</h3><select id="waApp" style="margin-top:6px"><option value="">WhatsApp</option><option value="business">WhatsApp Business</option></select>';
-      document.querySelector('details.opts').appendChild(d);
+      document.getElementById('qualGrp').appendChild(d);
       $('waApp').value = waApp; $('waApp').onchange = e => { waApp = e.target.value; store.set('waApp', waApp); };
     } else if (!r.whatsapp && r.business) waApp = 'business';
   }).catch(() => {});
@@ -1383,11 +1501,8 @@ $('capSave').onclick = () => {
     const toks = text.split(/\s+/), a = c.words[0].s, b = c.words[c.words.length - 1].e, total = toks.reduce((x, t) => x + t.length + 1, 0);
     let t = a; for (const w of toks) { const d = (b - a) * (w.length + 1) / total; edited.push({ w, s: t, e: t + d }); t += d; }
   });
-  for (const key of [...S.words.keys()]) {
-    if (!key.startsWith(`${model}|${lang}|`)) continue;
-    const [a, b] = key.split('|')[2].split('-').map(Number);
-    S.words.set(key, edited.filter(w => w.s >= a - 0.01 && w.s <= b + 0.01));
-  }
+  { const c = wcOf(model, lang), a = cues.length ? cues[0].words[0].s - 0.01 : 0, b = cues.length ? cues[cues.length - 1].words.slice(-1)[0].e + 0.01 : 0;
+    c.words = [...c.words.filter(w => w.s < a || w.s > b), ...edited].sort((x, y) => x.s - y.s); }
   $('capEditor').hidden = true; toast('Subtítulos corregidos. Se usarán al cortar.');
 };
 
@@ -1986,7 +2101,7 @@ $('dlSave').onclick = async () => {
 };
 
 // ---------------- configuración y acerca de ----------------
-const APP_VERSION = '6.0';
+const APP_VERSION = '6.1';
 const ACCENT_NAMES = { aurora: 'Aurora', whatsapp: 'Verde WhatsApp', ocean: 'Océano', violet: 'Violeta', sunset: 'Atardecer', rose: 'Rosa', gold: 'Dorado' };
 const UI_DEF = { mode: 'dark', accent: 'aurora', design: 'modern', size: 'md', motion: true, glass: 'mid', swipe: true };
 let UI = { ...UI_DEF, ...store.get('ui', {}) };
@@ -2540,7 +2655,7 @@ function resNew() {
 function resRedo() {
   const c = resContext();
   const el = c === 'cut' ? $('setup') : $(c);
-  if (c === 'cut') { const d = document.querySelector('details.opts'); if (d) d.open = true; }
+
   el.scrollIntoView({ behavior: 'smooth' });
 }
 ['resNew', 'resNew2'].forEach(id => { $(id).onclick = resNew; });
@@ -2662,10 +2777,16 @@ document.addEventListener('keydown', e => {
 
 // ======================= v6.0: centro de IA =======================
 const AIM = [
+  ...(WH ? [
+  { k: 'whisper', ic: '💬', n: 'Subtítulos automáticos', d: 'Escribe palabra por palabra lo que se dice. Versión rápida para el procesador del teléfono (whisper.cpp).', sz: 60, rec: true,
+    has: async () => { const r = await WH.status({ model: 'base' }); return r.native && r.ready; }, get: p => whDownload('base', p), del: () => WH.remove({ model: 'base' }), cancel: () => WH.cancel() },
+  { k: 'whisperS', ic: '🎯', n: 'Subtítulos de máxima precisión', d: 'Acierta más con acentos y ruido de fondo, pero tarda unas 3 veces más.', sz: 190,
+    has: async () => { const r = await WH.status({ model: 'small' }); return r.native && r.ready; }, get: p => whDownload('small', p), del: () => WH.remove({ model: 'small' }), cancel: () => WH.cancel() }
+  ] : [
   { k: 'whisper', ic: '💬', n: 'Subtítulos automáticos', d: 'Escribe palabra por palabra lo que se dice en tus videos (Whisper).', sz: 80, rec: true,
     has: () => AI.tjsHas('whisper-base_timestamped', 'decoder_model_merged'), get: p => preloadASR('base', p), del: () => AI.tjsDel('whisper-base_timestamped') },
   { k: 'whisperS', ic: '🎯', n: 'Subtítulos de máxima precisión', d: 'Acierta más con acentos y ruido de fondo, pero tarda más.', sz: 250,
-    has: () => AI.tjsHas('whisper-small_timestamped', 'decoder_model_merged'), get: p => preloadASR('small', p), del: () => AI.tjsDel('whisper-small_timestamped') },
+    has: () => AI.tjsHas('whisper-small_timestamped', 'decoder_model_merged'), get: p => preloadASR('small', p), del: () => AI.tjsDel('whisper-small_timestamped') }]),
   { k: 'voz', ic: '🗣️', n: 'Voces naturales', d: 'Narración en español, portugués e inglés sin internet (Kokoro).', sz: 295, rec: true,
     has: () => AI.isCached(AI.MODEL_URLS.kokoro), get: p => AI.preloadVoices(p), del: () => AI.uncache(AI.MODEL_URLS.kokoro) },
   { k: 'vision', ic: '👁️', n: 'IA que mira las imágenes', d: 'Encuentra los momentos más bonitos de tus videos (CLIP).', sz: 90,
@@ -2677,6 +2798,11 @@ const AIM = [
   { k: 'gem', ic: '✨', n: 'Voces e ideas Gemini', d: 'Gratis con tu clave de Google. Funciona en línea, no ocupa espacio.', online: true,
     has: async () => !!gemKey() }
 ].filter(m => !m.native || MAI);
+async function whDownload(model, p) {
+  const st = await WH.status({ model }); if (!st.native) throw new Error(tr('Este teléfono no puede usar los subtítulos rápidos'));
+  const sub = await WH.addListener('progress', e => { if (e.phase === 'download') p && p(e.progress); });
+  try { await WH.prepare({ model }); } finally { sub.remove(); }
+}
 async function maiDownload(fn, p) {
   const sub = await MAI.addListener('progress', e => { if (e.phase === 'download') p && p(e.progress); });
   try { await fn(); } finally { sub.remove(); }
@@ -2902,9 +3028,11 @@ document.addEventListener('pause', e => { if (e.target === media) npState(); }, 
     const show = !$('setup').hidden && !goSeen && !S.busy && $('results').hidden && !document.querySelector('.modal:not([hidden])') && !document.body.classList.contains('kbd');
     if ($('fab').hidden !== !show) $('fab').hidden = !show;
     const t = ($('go').textContent || tr('Cortar')).trim(); if (show && $('fabT').textContent !== t) $('fabT').textContent = t;
+    if (show && $('fabDest').textContent !== dest().name) $('fabDest').textContent = dest().name;
+    if (show) { const pl = planCache && planCache.length ? `${planCache.length} ${tr(planCache.length === 1 ? dest().one : dest().many)}` : ''; const est = estimateSecs(planCache); const sm = pl + (est ? ` · ⏱️ ${est < 60 ? Math.max(5, Math.round(est / 5) * 5) + ' s' : Math.round(est / 60) + ' min'}` : ''); if ($('fabSum').textContent !== sm) $('fabSum').textContent = sm; }
   };
   new IntersectionObserver(es => { goSeen = es[0].isIntersecting; fabUpd(); }, { rootMargin: '0px 0px -90px 0px' }).observe($('go'));
-  $('fab').onclick = () => { $('fab').hidden = true; if (navigator.vibrate) try { navigator.vibrate(10); } catch {} $('go').click(); };
+  $('fabGo').onclick = () => { $('fab').hidden = true; if (navigator.vibrate) try { navigator.vibrate(10); } catch {} $('go').click(); };
   let fq = 0; new MutationObserver(() => { if (!fq) fq = requestAnimationFrame(() => { fq = 0; fabUpd(); }); }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden', 'class'] });
 }
 
@@ -2916,3 +3044,100 @@ function paintHello() {
   $('hello').textContent = tr(t) + (name ? ` · ${name}` : '');
 }
 paintHello(); setInterval(paintHello, 600000);
+
+// ======================= v6.1: destinos y apartados =======================
+function paintDest() {
+  const d = dest();
+  document.querySelectorAll('#destCtl button').forEach(b => b.classList.toggle('on', b.dataset.v === S.dest));
+  $('limitCtl').innerHTML = d.lens.map(v => `<button type="button" data-v="${v}" class="${v === S.limit ? 'on' : ''}">${fmtLimit(v)}</button>`).join('');
+  $('limitLbl').textContent = tr('Duración de cada #').replace('#', tr(d.one));
+  paintDestNote();
+}
+function paintDestNote() {
+  const d = dest(), el = $('destNote'); if (!el) return;
+  let t = tr(d.note);
+  if (d.vertical && S.src && S.src.kind === 'video' && S.src.w > S.src.h && $('frame').value === 'none') t += ' ' + tr('Tu video es horizontal: en «Imagen y formato» puedes pasarlo a vertical.');
+  el.textContent = t;
+  if ($('limitNote')) $('limitNote').hidden = true;
+}
+$('destCtl').onclick = e => {
+  const b = e.target.closest('button[data-v]'); if (!b || S.busy) return;
+  S.dest = b.dataset.v; store.set('dest', S.dest);
+  const d = dest(), v = store.get('limit_' + S.dest, d.def);
+  S.limit = d.lens.includes(v) ? v : d.def; store.set('limit', S.limit);
+  // en redes verticales, un video horizontal pasa a 9:16 con fondo desenfocado (se puede cambiar)
+  if (d.vertical && S.src && S.src.kind === 'video' && S.src.w > S.src.h && $('frame').value === 'none') { $('frame').value = 'blur'; $('frame').dispatchEvent(new Event('change')); toast(tr('Lo pasé a vertical 9:16 para #. Puedes cambiarlo en «Imagen y formato».').replace('#', d.name)); }
+  paintDest(); updateUI(); updatePlan(); paintSecSums();
+};
+paintDest();
+
+// ---------- resumen de cada apartado (qué está activado) ----------
+function paintSecSums() {
+  const on = id => $(id) && $(id).checked, val = id => $(id) ? $(id).value : '';
+  const opt = id => { const el = $(id); return el && el.selectedOptions[0] ? el.selectedOptions[0].text : ''; };
+  const isV = !S.src || S.src.kind === 'video';
+  const L = {
+    text: [on('captions') && tr('Subtítulos'), on('label') && '1/3', val('hook') && tr('Gancho'), on('cont') && tr('«Continúa…»')],
+    audio: [on('enhance') && tr('Audio mejorado'), on('useMusic') && tr('Canción'), on('useVoice') && tr('Voz en off'), on('useDub') && tr('Doblaje'), on('fade') && tr('Inicio y final suaves')],
+    image: isV ? [val('frame') !== 'none' && tr(val('frame') === 'reframe' ? 'Vertical que sigue a la persona' : 'Vertical 9:16'), on('enhanceImg') && tr('Imagen mejorada'), on('stabilize') && tr('Estabilizado'), val('bgMode') !== 'none' && tr('Fondo cambiado')]
+               : [($('title').value || '').trim() && tr('Texto'), S.cover && tr('Foto de fondo'), on('viz') && tr('Barras animadas')],
+    biz: [on('useLogo') && tr('Logo'), on('useCta') && tr('Mensaje final'), on('useFree') && tr('Stickers'), on('useStickers') && tr('Stickers de venta')],
+    speed: [isV && (S.mode === 'fast' ? tr('Rápido sin recomprimir') : tr('Exacto')), on('smart') && tr('Cortes en pausas'), on('condense') && tr('Sin silencios')],
+    quality: [{ data: tr('Ahorro de datos'), wa: tr('Equilibrada'), hd: tr('Alta calidad') }[S.quality]],
+    style: [val('styleSel') && opt('styleSel'), on('styleAuto') && tr('Automático')]
+  };
+  for (const [k, arr] of Object.entries(L)) {
+    const el = $('sum_' + k); if (!el) continue;
+    const xs = arr.filter(Boolean);
+    el.textContent = xs.length ? xs.join(' · ') : tr('Nada activado');
+    el.closest('.sec').classList.toggle('active', xs.length > 0 && !['speed', 'quality'].includes(k));
+  }
+  const imgSec = document.querySelector('.sec[data-sec=image] .secT b');
+  if (imgSec) imgSec.textContent = tr(isV ? 'Imagen y formato' : 'Imagen de la canción');
+}
+$('setup').addEventListener('change', paintSecSums);
+$('setup').addEventListener('input', () => { clearTimeout(paintSecSums.t); paintSecSums.t = setTimeout(paintSecSums, 300); });
+$('setup').addEventListener('click', e => { if (e.target.closest('.seg-ctl')) setTimeout(paintSecSums, 0); });
+// al abrir un apartado, se cierra el que estaba abierto (menos desorden)
+document.querySelectorAll('.secs').forEach(box => box.addEventListener('toggle', e => {
+  const d = e.target; if (!d.open || !d.classList || !d.classList.contains('sec')) return;
+  document.querySelectorAll('#setup details.sec[open]').forEach(o => { if (o !== d) o.open = false; });
+  setTimeout(() => d.scrollIntoView({ behavior: UI.motion === false ? 'auto' : 'smooth', block: 'nearest' }), 60);
+}, true));
+new MutationObserver(() => { clearTimeout(paintSecSums.m); paintSecSums.m = setTimeout(paintSecSums, 150); }).observe($('fname'), { childList: true, characterData: true, subtree: true });
+paintSecSums();
+
+// tiempo estimado del corte
+function estimateSecs(parts) {
+  if (!S.src || !parts || !parts.length) return 0;
+  const used = parts.reduce((a, p) => a + p.dur, 0), isV = S.src.kind === 'video';
+  let t = 0;
+  if (isV && S.mode === 'fast' && !needsVideoEncode()) t = 4 + used / 40;
+  else if (NATIVE && S.src.uri) t = 3 + used / (S.quality === 'hd' ? 2 : 3) + ($('enhance').checked ? used / 12 : 0);
+  else t = 5 + used * (S.quality === 'data' ? 0.6 : 1.2);
+  if ($('captions').checked && S.hasAudio) {
+    const nat = NATIVE && WH && !whBroken, small = $('asrModel').value === 'small';
+    const asr = nat ? used / (small ? 4 : 10) : used * (small ? 2.5 : 1);
+    t += nat && isV && S.mode !== 'fast' && parts.length > 1 ? Math.max(0, asr - t * 0.7) + asr / parts.length : asr;
+  }
+  if ($('bgMode').value !== 'none') t += used * 1.5;
+  if ($('stabilize').checked) t += used * 0.8;
+  return t;
+}
+{
+  const _up = updatePlan;
+  updatePlan = (...a) => {
+    const r = _up(...a);
+    try {
+      const est = estimateSecs(planCache);
+      if (est > 0 && planCache && planCache.length) $('plan').textContent += ` · ⏱️ ${tr('aprox.')} ${est < 60 ? Math.max(5, Math.round(est / 5) * 5) + ' s' : Math.round(est / 60) + ' min'}`;
+    } catch {}
+    return r;
+  };
+}
+if (WH) { const o = $('asrModel').options; o[0].text = tr('Estándar · rápida (~60 MB)'); o[1].text = tr('Máxima · más lenta (~190 MB)'); }
+
+// subtítulos en segundo plano: al activarlos, al cambiar el tramo, el modelo o el idioma
+['captions', 'asrModel', 'asrLang'].forEach(id => $(id).addEventListener('change', () => schedulePrefetch(400)));
+['start', 'end'].forEach(id => $(id).addEventListener('change', () => schedulePrefetch()));
+document.addEventListener('pointerup', e => { if (e.target.closest && e.target.closest('#scrub')) schedulePrefetch(); });

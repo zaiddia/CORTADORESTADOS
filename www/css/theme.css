@@ -531,3 +531,49 @@ button.ghost{background:transparent}
 
 html[data-motion=off] .aura,html[data-motion=off] .npArt{transform:none}
 @media (prefers-reduced-motion:reduce){.aura i{animation:none}}
+
+/* =====================================================================
+   v6.1 — pantalla de opciones por pasos
+   ===================================================================== */
+.stepH{display:flex;align-items:center;gap:12px;margin:22px 0 10px}
+.stepH b{display:block;font-size:16.5px;font-weight:900;line-height:1.2}
+.stepH small{display:block;font-size:12.5px;color:var(--muted);margin-top:1px}
+.stepN{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:14px;
+  background:var(--grad);color:var(--on-accent);box-shadow:0 6px 16px -8px rgba(var(--glowc),.9)}
+.destPick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.destPick button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:74px;padding:8px 4px;border-radius:16px;
+  background:var(--soft);border:1px solid var(--line);text-align:center;transition:transform .15s var(--ease),border-color .25s,background .25s}
+.destPick button i{font-style:normal;font-size:20px;line-height:1.1}
+.destPick button b{font-size:13.5px;font-weight:800}
+.destPick button small{font-size:11px;color:var(--muted);font-weight:600}
+.destPick button.on{background:linear-gradient(160deg,rgba(var(--glowc),.22),rgba(var(--glowc),.06));border-color:rgba(var(--glowc),.6);box-shadow:0 0 0 1px rgba(var(--glowc),.35) inset}
+.destPick button.on small{color:var(--accent)}
+.destPick button:active{transform:scale(.96)}
+.secs{display:flex;flex-direction:column;gap:8px}
+details.sec{border-radius:18px;background:var(--soft);border:1px solid var(--line);overflow:hidden;transition:border-color .25s,background .25s}
+details.sec.active{border-color:rgba(var(--glowc),.35)}
+details.sec[open]{background:linear-gradient(170deg,rgba(var(--glowc),.07),transparent 40%),var(--soft);border-color:rgba(var(--glowc),.45)}
+details.sec>summary{list-style:none;display:flex;align-items:center;gap:12px;padding:12px 14px;min-height:60px;cursor:pointer}
+details.sec>summary::-webkit-details-marker{display:none}
+details.sec>summary::after{content:"";flex:none;width:9px;height:9px;border-right:2.5px solid var(--muted);border-bottom:2.5px solid var(--muted);transform:rotate(45deg);transition:transform .25s var(--ease);margin:0 4px}
+details.sec[open]>summary::after{transform:rotate(-135deg)}
+.secIc{flex:none;font-style:normal;font-size:20px;width:40px;height:40px;border-radius:13px;display:grid;place-items:center;background:var(--soft2)}
+details.sec.active .secIc{background:rgba(var(--glowc),.18)}
+.secT{flex:1;min-width:0;display:flex;flex-direction:column}
+.secT b{font-size:15px;font-weight:800}
+.secSum{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+details.sec.active .secSum{color:var(--accent);font-weight:700}
+.secBody{padding:0 14px 14px;animation:fade .3s ease both}
+.secBody>.chk:first-child,.secBody>div:first-child>.chk:first-child{margin-top:0}
+#destNote{min-height:1em}
+#go{min-height:54px;font-size:16.5px}
+/* barra de acción: resumen + Cortar (reemplaza el botón flotante) */
+.fab{position:fixed;left:12px;right:12px;bottom:calc(88px + env(safe-area-inset-bottom));z-index:19;display:flex;align-items:center;gap:10px;padding:8px 8px 8px 16px;
+  border-radius:20px;background:var(--sheetbg);border:1px solid var(--line2);-webkit-backdrop-filter:var(--glassBlur);backdrop-filter:var(--glassBlur);
+  box-shadow:0 14px 34px -12px rgba(0,0,0,.6);color:var(--text);min-height:0;max-width:none;font-size:inherit;animation:fabIn .3s var(--ease) both}
+.fabInfo{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.2}
+.fabInfo b{font-size:14px;font-weight:800}
+.fabInfo small{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#fabGo{flex:none;min-height:46px;padding:0 18px;border-radius:14px;display:flex;align-items:center;gap:6px;font-weight:900;max-width:55%}
+#fabGo #fabT{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (min-width:760px){.fab{left:auto;right:24px;width:420px}}

@@ -114,13 +114,21 @@ button:disabled{opacity:.5;cursor:default}
     <div class="preview" id="preview"></div>
     <p class="muted" id="fmeta" style="margin-top:8px"></p>
 
-    <label style="margin-top:14px">Duración de cada estado</label>
-    <div class="seg-ctl" id="limitCtl" role="group" aria-label="Duración de cada estado">
-      <button type="button" data-v="15">15 s</button><button type="button" data-v="30">30 s</button><button type="button" data-v="60">60 s</button><button type="button" data-v="90">90 s</button>
+    <div class="stepH"><span class="stepN">1</span><div><b>¿Dónde lo vas a publicar?</b><small>La app ajusta la duración y el formato a esa red.</small></div></div>
+    <div class="destPick" id="destCtl" role="group" aria-label="Dónde lo vas a publicar">
+      <button type="button" data-v="wa"><i aria-hidden="true">💬</i><b>WhatsApp</b><small>Estados</small></button>
+      <button type="button" data-v="ig"><i aria-hidden="true">📸</i><b>Instagram</b><small>Historias</small></button>
+      <button type="button" data-v="fb"><i aria-hidden="true">👍</i><b>Facebook</b><small>Historias</small></button>
+      <button type="button" data-v="tt"><i aria-hidden="true">🎵</i><b>TikTok</b><small>Serie de partes</small></button>
+      <button type="button" data-v="yt"><i aria-hidden="true">▶️</i><b>YouTube</b><small>Shorts</small></button>
+      <button type="button" data-v="tg"><i aria-hidden="true">✈️</i><b>Telegram</b><small>Historias</small></button>
     </div>
+    <label style="margin-top:14px" id="limitLbl">Duración de cada parte</label>
+    <div class="seg-ctl" id="limitCtl" role="group" aria-label="Duración de cada parte"></div>
+    <p class="muted" id="destNote" style="margin-top:6px"></p>
     <p class="muted" id="limitNote" style="margin-top:6px" hidden>90 s solo funciona si tu WhatsApp ya lo permite.</p>
 
-    <label style="margin-top:14px">¿Qué quieres subir?</label>
+    <div class="stepH"><span class="stepN">2</span><div><b>¿Qué parte del archivo?</b><small>Todo seguido, solo lo mejor o las frases clave.</small></div></div>
     <div class="seg-ctl" id="planCtl"><button type="button" data-v="all">Todo el tramo</button><button type="button" data-v="best">Solo lo mejor</button><button type="button" data-v="quotes">Frases clave</button></div>
     <div id="quotesBox" class="row" hidden>
       <label for="quotesN" style="margin:0">Cuántos clips</label>
@@ -153,40 +161,12 @@ button:disabled{opacity:.5;cursor:default}
     <p class="muted" id="plan"></p>
     <div class="row" style="margin-top:6px"><button type="button" class="small" id="cutEdBtn">✏️ Ajustar cortes</button><span class="muted" id="cutEdNote"></span></div>
 
-    <details class="opts" open>
-      <summary>Opciones</summary>
-      <div class="row" style="margin-top:4px"><label for="styleSel" style="margin:0">⭐ Mi estilo</label><select id="styleSel" style="width:auto;flex:1"><option value="">— Elegir estilo guardado —</option></select><button type="button" class="small" id="styleSave">Guardar actual</button><button type="button" class="small" id="styleDel" aria-label="Borrar estilo">✕</button></div>
-      <label class="chk"><input type="checkbox" id="styleAuto"><span>Aplicar mi estilo automáticamente a cada archivo nuevo</span></label>
-
-      <div class="grp">
-        <h3>CORTE</h3>
-        <div id="modeBox">
-          <div class="seg-ctl" id="modeCtl" style="margin-top:6px"><button type="button" data-v="exact">Exacto</button><button type="button" data-v="fast">Rápido</button></div>
-          <p class="muted" id="modeNote" style="margin-top:6px"></p>
-        </div>
-        <label class="chk"><input type="checkbox" id="smart" checked><span>Cortes inteligentes<small>Corta en una pausa o silencio para no partir una frase.</small></span></label>
-        <label class="chk"><input type="checkbox" id="condense"><span>Quitar silencios<span class="pro">PRO</span><small>Elimina pausas largas: el mismo contenido en menos estados.</small></span></label>
-      </div>
-
-      <div class="grp" id="imgGrp">
-        <h3>IMAGEN</h3>
-        <label for="frame" style="margin-top:6px">Formato</label>
-        <select id="frame">
-          <option value="none">Original</option>
-          <option value="blur">Vertical 9:16 con fondo desenfocado</option>
-          <option value="reframe">Vertical 9:16 siguiendo a la persona (encuadre inteligente)</option>
-        </select>
-        <label class="chk"><input type="checkbox" id="enhanceImg"><span>Mejorar imagen<span class="pro">PRO</span><small>Más luz, color y nitidez, y menos ruido en videos oscuros.</small></span></label>
-        <label class="chk"><input type="checkbox" id="stabilize"><span>Estabilizar video<small>Reduce el temblor de la cámara. Tarda más.</small></span></label>
-        <label for="bgMode" style="margin-top:10px">Fondo detrás de la persona<span class="pro">PRO</span></label>
-        <select id="bgMode"><option value="none">Sin cambiar</option><option value="blur">Desenfocado (modo retrato)</option><option value="color">Color de mi marca</option><option value="photo">Una foto mía</option></select>
-        <div class="row" id="bgPhotoRow" hidden><button type="button" class="small" id="pickBgPhoto">Elegir foto de fondo</button><span class="muted" id="bgPhotoName"></span></div>
-        <p class="muted" style="margin:6px 0 0">Funciona mejor con una persona de frente. Tarda un poco más.</p>
-      </div>
-
-      <div class="grp">
-        <h3>TEXTO</h3>
-        <label class="chk"><input type="checkbox" id="captions"><span>Subtítulos automáticos<span class="pro">PRO</span><small>La app escucha y escribe lo que se dice, palabra por palabra.</small></span></label>
+    <div class="stepH"><span class="stepN">3</span><div><b>Personalízalo</b><small>Opcional. Toca un apartado para abrirlo.</small></div></div>
+    <div class="secs" id="secs">
+      <details class="sec" data-sec="text">
+        <summary><i class="secIc" aria-hidden="true">💬</i><span class="secT"><b>Texto y subtítulos</b><small class="secSum" id="sum_text"></small></span></summary>
+        <div class="secBody">
+<label class="chk"><input type="checkbox" id="captions"><span>Subtítulos automáticos<span class="pro">PRO</span><small>La app escucha y escribe lo que se dice, palabra por palabra.</small></span></label>
         <div class="sub" id="capBox" hidden>
           <div class="grid">
             <div><label for="asrModel">Precisión</label><select id="asrModel"><option value="base">Estándar (descarga ~80 MB)</option><option value="small">Máxima (descarga ~250 MB)</option></select></div>
@@ -206,11 +186,12 @@ button:disabled{opacity:.5;cursor:default}
         <select id="hook"><option value="">Sin gancho</option><option>Mira esto 👀</option><option>Espera el final 😱</option><option>No te lo pierdas 🔥</option><option>¿Sabías que…? 🤔</option><option>Lo que nadie te dice</option><option value="custom">Escribir el mío…</option></select>
         <input id="hookText" placeholder="Tu gancho" style="margin-top:6px" hidden>
         <label class="chk"><input type="checkbox" id="cont"><span>«Continúa en el siguiente estado ➡️» al final de cada parte</span></label>
-      </div>
-
-      <div class="grp">
-        <h3>AUDIO</h3>
-        <label class="chk"><input type="checkbox" id="enhance"><span>Mejorar audio<span class="pro">PRO</span><small>Quita el ruido de fondo de la voz y nivela el volumen de todas las partes.</small></span></label>
+        </div>
+      </details>
+      <details class="sec" data-sec="audio">
+        <summary><i class="secIc" aria-hidden="true">🎵</i><span class="secT"><b>Sonido y música</b><small class="secSum" id="sum_audio"></small></span></summary>
+        <div class="secBody">
+<label class="chk"><input type="checkbox" id="enhance"><span>Mejorar audio<span class="pro">PRO</span><small>Quita el ruido de fondo de la voz y nivela el volumen de todas las partes.</small></span></label>
         <label class="chk"><input type="checkbox" id="fade" checked><span>Suavizar el audio al inicio y al final</span></label>
         <label class="chk vo-only"><input type="checkbox" id="useVoice"><span>Voz en off<span class="pro">PRO</span><small>Escribe un texto y una voz lo narra (voces de tu teléfono, sin internet).</small></span></label>
         <div class="sub" id="voiceBox" hidden>
@@ -244,20 +225,38 @@ button:disabled{opacity:.5;cursor:default}
             <input type="file" id="musicFile" accept="audio/*">
           </div>
         </div>
-      </div>
-
-      <div class="grp" id="audioOpts" hidden>
-        <h3>IMAGEN DE LA CANCIÓN</h3>
-        <div class="grid" style="margin-top:6px">
+        </div>
+      </details>
+      <details class="sec" data-sec="image">
+        <summary><i class="secIc" aria-hidden="true">🖼️</i><span class="secT"><b>Imagen y formato</b><small class="secSum" id="sum_image"></small></span></summary>
+        <div class="secBody">
+        <div id="imgGrp">
+<label for="frame" style="margin-top:6px">Formato</label>
+        <select id="frame">
+          <option value="none">Original</option>
+          <option value="blur">Vertical 9:16 con fondo desenfocado</option>
+          <option value="reframe">Vertical 9:16 siguiendo a la persona (encuadre inteligente)</option>
+        </select>
+        <label class="chk"><input type="checkbox" id="enhanceImg"><span>Mejorar imagen<span class="pro">PRO</span><small>Más luz, color y nitidez, y menos ruido en videos oscuros.</small></span></label>
+        <label class="chk"><input type="checkbox" id="stabilize"><span>Estabilizar video<small>Reduce el temblor de la cámara. Tarda más.</small></span></label>
+        <label for="bgMode" style="margin-top:10px">Fondo detrás de la persona<span class="pro">PRO</span></label>
+        <select id="bgMode"><option value="none">Sin cambiar</option><option value="blur">Desenfocado (modo retrato)</option><option value="color">Color de mi marca</option><option value="photo">Una foto mía</option></select>
+        <div class="row" id="bgPhotoRow" hidden><button type="button" class="small" id="pickBgPhoto">Elegir foto de fondo</button><span class="muted" id="bgPhotoName"></span></div>
+        <p class="muted" style="margin:6px 0 0">Funciona mejor con una persona de frente. Tarda un poco más.</p>
+        </div>
+        <div id="audioOpts" hidden>
+<div class="grid" style="margin-top:6px">
           <div><label for="title">Texto en pantalla</label><input id="title" placeholder="Nombre de la canción"></div>
           <div><label>Foto de fondo (opcional)</label><button type="button" class="small" id="pickCover" style="width:100%">Elegir foto</button><input type="file" id="cover" accept="image/*"></div>
         </div>
         <label class="chk"><input type="checkbox" id="viz" checked><span>Barras animadas con la música</span></label>
-      </div>
-
-      <div class="grp">
-        <h3>NEGOCIO</h3>
-        <label class="chk"><input type="checkbox" id="useLogo"><span>Poner mi logo<span class="pro">PRO</span><small id="logoHint">Configúralo en «Mi negocio».</small></span></label>
+        </div>
+        </div>
+      </details>
+      <details class="sec" data-sec="biz">
+        <summary><i class="secIc" aria-hidden="true">🏪</i><span class="secT"><b>Mi negocio</b><small class="secSum" id="sum_biz"></small></span></summary>
+        <div class="secBody">
+<label class="chk"><input type="checkbox" id="useLogo"><span>Poner mi logo<span class="pro">PRO</span><small id="logoHint">Configúralo en «Mi negocio».</small></span></label>
         <label class="chk"><input type="checkbox" id="useCta"><span>Mensaje final de contacto<span class="pro">PRO</span><small>Los últimos 3 segundos muestran tu mensaje y número.</small></span></label>
         <div class="sub" id="ctaBox" hidden><label for="ctaWhere">Dónde</label><select id="ctaWhere"><option value="last">Solo en la última parte</option><option value="all">En todas las partes</option></select></div>
         <label class="chk"><input type="checkbox" id="useFree"><span>Stickers libres<small>Emojis y etiquetas donde tú quieras, del tamaño que quieras.</small></span></label>
@@ -271,15 +270,39 @@ button:disabled{opacity:.5;cursor:default}
           </div>
           <label class="chk"><input type="checkbox" id="stQr"><span>Código QR para escribirte por WhatsApp<small>Usa el número de «Mi negocio».</small></span></label>
         </div>
-      </div>
-
-      <div class="grp">
-        <h3>CALIDAD</h3>
-        <div class="seg-ctl" id="qualCtl" style="margin-top:6px"><button type="button" data-v="data">Ahorro de datos</button><button type="button" data-v="wa">Para WhatsApp</button><button type="button" data-v="hd">Alta (HD)</button></div>
+        </div>
+      </details>
+    </div>
+    <div class="stepH"><span class="stepN">4</span><div><b>Ajustes avanzados</b><small>Velocidad, calidad y tu estilo guardado.</small></div></div>
+    <div class="secs" id="secsAdv">
+      <details class="sec" data-sec="speed">
+        <summary><i class="secIc" aria-hidden="true">⚡</i><span class="secT"><b>Velocidad y forma de cortar</b><small class="secSum" id="sum_speed"></small></span></summary>
+        <div class="secBody">
+<div id="modeBox">
+          <div class="seg-ctl" id="modeCtl" style="margin-top:6px"><button type="button" data-v="exact">Exacto</button><button type="button" data-v="fast">Rápido</button></div>
+          <p class="muted" id="modeNote" style="margin-top:6px"></p>
+        </div>
+        <label class="chk"><input type="checkbox" id="smart" checked><span>Cortes inteligentes<small>Corta en una pausa o silencio para no partir una frase.</small></span></label>
+        <label class="chk"><input type="checkbox" id="condense"><span>Quitar silencios<span class="pro">PRO</span><small>Elimina pausas largas: el mismo contenido en menos estados.</small></span></label>
+        </div>
+      </details>
+      <details class="sec" data-sec="quality">
+        <summary><i class="secIc" aria-hidden="true">📐</i><span class="secT"><b>Calidad del video</b><small class="secSum" id="sum_quality"></small></span></summary>
+        <div class="secBody">
+        <div id="qualGrp">
+<div class="seg-ctl" id="qualCtl" style="margin-top:6px"><button type="button" data-v="data">Ahorro de datos</button><button type="button" data-v="wa">Para WhatsApp</button><button type="button" data-v="hd">Alta (HD)</button></div>
         <p class="muted" style="margin-top:6px" id="qualNote"></p>
-      </div>
-    </details>
-
+        </div>
+        </div>
+      </details>
+      <details class="sec" data-sec="style">
+        <summary><i class="secIc" aria-hidden="true">⭐</i><span class="secT"><b>Mi estilo</b><small class="secSum" id="sum_style"></small></span></summary>
+        <div class="secBody">
+      <div class="row" style="margin-top:4px"><label for="styleSel" style="margin:0">⭐ Mi estilo</label><select id="styleSel" style="width:auto;flex:1"><option value="">— Elegir estilo guardado —</option></select><button type="button" class="small" id="styleSave">Guardar actual</button><button type="button" class="small" id="styleDel" aria-label="Borrar estilo">✕</button></div>
+      <label class="chk"><input type="checkbox" id="styleAuto"><span>Aplicar mi estilo automáticamente a cada archivo nuevo</span></label>
+        </div>
+      </details>
+    </div>
     <div class="row"><button class="primary" id="go" type="button">Cortar</button><button id="reset" type="button">Otro archivo</button></div>
     <div id="prog" hidden><div class="bar"><i id="barFill"></i></div><p class="muted" id="status" style="margin-top:6px"></p></div>
   </section>
@@ -680,7 +703,7 @@ button:disabled{opacity:.5;cursor:default}
     <div class="row"><button type="button" id="aiClose">Cerrar</button></div>
   </div>
 </div>
-<button type="button" class="fab" id="fab" hidden><span class="fabIc">✂️</span><span id="fabT">Cortar</span></button>
+<div class="fab" id="fab" hidden><span class="fabInfo"><b id="fabDest"></b><small id="fabSum"></small></span><button type="button" class="primary" id="fabGo"><span class="fabIc">✂️</span><span id="fabT">Cortar</span></button></div>
 <div class="modal" id="setModal" hidden role="dialog" aria-modal="true" aria-labelledby="setTitle">
   <div class="mbox">
     <h2 id="setTitle">⚙️ Configuración</h2>

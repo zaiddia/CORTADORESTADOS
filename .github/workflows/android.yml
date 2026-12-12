@@ -43,6 +43,12 @@ jobs:
           cp app/build/outputs/apk/full/release/app-full-armeabi-v7a-release.apk ../CortadorEstados-telefonos-antiguos.apk
           cp app/build/outputs/apk/play/release/app-play-arm64-v8a-release.apk ../CortadorEstados-PlayStore.apk
 
+      - name: Comprobar que los subtítulos nativos van dentro del APK
+        run: |
+          unzip -l CortadorEstados.apk | grep -E "libwhisperjni(_v82)?\.so"
+          unzip -l CortadorEstados-telefonos-antiguos.apk | grep -E "libwhisperjni\.so"
+          test $(unzip -l CortadorEstados.apk | grep -cE "libwhisperjni(_v82)?\.so") -eq 2
+
       - uses: actions/upload-artifact@v4
         with:
           name: CortadorEstados-apk
@@ -56,7 +62,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v6.0.${{ github.run_number }}"
+          TAG="v6.1.${{ github.run_number }}"
           gh release create "$TAG" CortadorEstados.apk CortadorEstados-telefonos-antiguos.apk CortadorEstados-PlayStore.apk \
             --title "Cortador Estados $TAG" \
             --notes "CortadorEstados.apk: versión completa con descargador (teléfonos de 64 bits, casi todos). CortadorEstados-telefonos-antiguos.apk: igual, para teléfonos de 32 bits. CortadorEstados-PlayStore.apk: versión para la Play Store (sin descargador)." --latest

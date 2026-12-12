@@ -480,6 +480,12 @@ public class WhatsAppStatusPlugin extends Plugin {
     }
 
     private String pickPackage(PluginCall call) {
+        // otra red social: lista de paquetes posibles separados por «|» (el primero instalado)
+        String pkgs = call.getString("pkg", "");
+        if (pkgs != null && !pkgs.isEmpty()) {
+            for (String p : pkgs.split("\\|")) if (installed(p)) return p;
+            return null;
+        }
         String want = call.getString("app", "");
         if ("business".equals(want) && installed(WA_BIZ)) return WA_BIZ;
         if (installed(WA)) return WA;
@@ -490,6 +496,12 @@ public class WhatsAppStatusPlugin extends Plugin {
     @PluginMethod
     public void info(PluginCall call) {
         JSObject r = new JSObject();
+        JSArray pk = call.getArray("pkgs");
+        if (pk != null) {
+            JSObject inst = new JSObject();
+            try { for (int k = 0; k < pk.length(); k++) inst.put(pk.getString(k), installed(pk.getString(k))); } catch (Exception ignored) { }
+            r.put("installed", inst);
+        }
         r.put("whatsapp", installed(WA));
         r.put("business", installed(WA_BIZ));
         call.resolve(r);
