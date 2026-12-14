@@ -1,6 +1,6 @@
 import { FFmpeg } from '../ffmpeg/index.js';
 import * as A from './analysis.js';
-import { loadASR, preloadASR, transcribe, buildCues, renderLayers, drawFree, srcToPart } from './layers.js';
+import { loadASR, preloadASR, transcribe, buildCues, decorateCues, renderLayers, drawFree, srcToPart } from './layers.js';
 import { productSlide, contactSlide, groupSlides } from './products.js';
 import { beatTrack, cutGrid } from './beats.js';
 import { MODES, buildVisual, buildAudio } from './creator.js';
@@ -417,6 +417,7 @@ function planParts() {
   if (S.manual && S.manual.sig === planSig()) return S.manual.parts.map(p => ({ segs: p.segs.map(x => [...x]), dur: p.dur }));
   const s = S.start, e = S.end, L = segLen();
   if (S.plan === 'quotes') return S.quoteParts && S.quoteKey === quoteKey() ? S.quoteParts : [];
+  if (S.plan === 'clip') return clipParts(s, e);
   if (S.plan === 'best') {
     if (S.src.kind === 'video' && !S.vf) { ensureVF(); return []; }
     if (!S.analyzed) return [];
@@ -466,7 +467,7 @@ let planTimer = 0;
 function schedulePlan() { clearTimeout(planTimer); planTimer = setTimeout(updatePlan, 120); }
 function updatePlan() {
   if (!S.src) return;
-  if (S.plan === 'best' && S.vfKey && S.vfKey !== `${S.start.toFixed(1)}-${S.end.toFixed(1)}`) S.vf = null;
+  if ((S.plan === 'best' || S.plan === 'clip') && S.vfKey && S.vfKey !== `${S.start.toFixed(1)}-${S.end.toFixed(1)}`) S.vf = null;
   const parts = planParts(); planCache = parts;
   const D = S.src.duration || 1, W = scrub.clientWidth, X = t => t / D * W;
   const colors = ['#25d366', '#00a884'];
@@ -480,10 +481,11 @@ function updatePlan() {
   const tot = S.end - S.start, used = parts.reduce((a, p) => a + p.dur, 0);
   let txt;
   if (!parts.length && S.plan === 'quotes') txt = tr('Toca «Cortar»: la app escuchará el tramo y elegirá las frases más potentes.');
-  else if (!parts.length) txt = S.plan === 'best' ? (vfPending || !S.analyzed ? 'Buscando los mejores momentos…' : 'El tramo es muy corto.') : 'El tramo elegido está vacío.';
+  else if (!parts.length) txt = S.plan === 'best' || S.plan === 'clip' ? (vfPending || !S.analyzed ? 'Buscando los mejores momentos…' : 'El tramo es muy corto.') : 'El tramo elegido está vacío.';
   else {
     txt = `${parts.length} ${tr(parts.length === 1 ? dest().one : dest().many)} ${tr('de hasta')} ${fmtLimit(S.limit)}`;
     if (S.plan === 'best') txt += ` · los mejores momentos de ${fmt(S.start)}–${fmt(S.end)}`;
+    if (S.plan === 'clip' && parts[0]) txt = `${tr('1 clip de')} ${Math.round(parts[0].dur)} s · ${tr('del')} ${fmt(parts[0].segs[0][0])} ${tr('al')} ${fmt(parts[0].segs[0][1])}`;
     else if (S.plan === 'quotes') txt += ' · frases clave con subtítulos';
     else txt += ` · tramo ${fmt(S.start)}–${fmt(S.end)} (${fmt(tot)})`;
     if (S.plan === 'all' && $('condense').checked && S.env && tot - used > 1) txt += ` · se quitan ${Math.round(tot - used)} s de silencios`;
@@ -510,7 +512,7 @@ function needsVideoEncode() {
 }
 function updateUI() {
   paintDestNote();
-  $('bestBox').hidden = S.plan !== 'best';
+  $('bestBox').hidden = S.plan !== 'best'; $('clipBox').hidden = S.plan !== 'clip';
   $('quotesBox').hidden = S.plan !== 'quotes';
   if (S.plan === 'quotes' && !$('captions').checked) { $('captions').checked = true; }
   $('hookText').hidden = $('hook').value !== 'custom';
@@ -751,10 +753,11 @@ async function layersFor(part, i, n, words, W, H) {
     W, H, dur: part.dur,
     logo: $('useLogo').checked ? p.logo : null, logoPos: p.logoPos || 'tl', accent: p.accent || '#25d366',
     label: $('label').checked && n > 1 ? `${i}/${n}` : null,
-    cues: words ? buildCues(words, part.segs) : null,
+    cues: words ? decorateCues(buildCues(words, part.segs), { emoji: $('capEmoji').checked }) : null,
     cta: ctaOn ? ctaText() : null, ctaSecs: 3,
     captionY: S.src.kind === 'audio' ? 0.78 : 0.72,
-    capStyle: $('capStyle').value, capPos: $('capPos').value,
+    capStyle: $('capStyle').value, capPos: $('capPos').value, capKeys: $('capKeys').checked,
+    cover: i === 1 && $('coverOn').checked && COVER.img && S.src.kind === 'video' ? { img: COVER.img, until: 0.6 } : null,
     transMode: $('transMode').value, translations: S.translations || {},
     stickers: stickersOpt(),
     texts: hookTexts(part, i, n), watermark: !isPro(),
@@ -930,8 +933,8 @@ async function openJob(id) {
   const parts = [];
   for (let i = 0; i < j.parts.length; i++) {
     const p = j.parts[i];
-    if (NATIVE) parts.push({ name: p.name, path: p.path, url: fileSrc(p.path) });
-    else { const b = await IDB.get(j.id + '/' + (i + 1)).catch(() => null); if (b) parts.push({ name: p.name, url: URL.createObjectURL(b), file: new File([b], p.name, { type: 'video/mp4' }) }); }
+    if (NATIVE) parts.push({ name: p.name, path: p.path, url: fileSrc(p.path), sent: !!p.sent });
+    else { const b = await IDB.get(j.id + '/' + (i + 1)).catch(() => null); if (b) parts.push({ name: p.name, url: URL.createObjectURL(b), file: new File([b], p.name, { type: 'video/mp4' }), sent: !!p.sent }); }
   }
   if (!parts.length) return false;
   S.job = { ...j, parts }; renderResults(); return true;
@@ -952,7 +955,7 @@ async function runCut() {
   bg.start(tr('Cortando tus estados'));
   try {
     if (S.analyzing) { setStatus('Terminando el análisis del audio…', null); await S.analyzing; }
-    if (S.plan === 'best' && S.src.kind === 'video' && !S.vf) await videoFeatures();
+    if ((S.plan === 'best' || S.plan === 'clip') && S.src.kind === 'video' && !S.vf) await videoFeatures();
     if (S.src.kind === 'video' && S.mode === 'fast' && !S.kf) { setStatus('Buscando los puntos de corte exactos…', null); await ensureKF(true); }
     if ($('frame').value === 'reframe' && S.src.kind === 'video') await videoFeatures();
     if (S.plan === 'quotes' && !(S.quoteParts && S.quoteKey === quoteKey())) await findQuotes();
@@ -1040,6 +1043,18 @@ async function runCut() {
         await finish(i, parts[i], name, null, null);
       }
     } else {
+      // «Mejorar audio» en el teléfono: el audio de todo el tramo se mejora UNA vez y el procesador del teléfono lo usa
+      // como pista de sonido en cada parte (antes era un paso extra por parte, y el quitarruido arrancaba de cero en cada una)
+      let enhTrack = null;
+      if ($('enhance').checked && S.hasAudio && NATIVE && S.src.uri && kind === 'video' && !$('stabilize').checked && !bgOn && !($('useMusic').checked && S.music) && !dubOn && parts.every(p => p.segs.length === 1)) {
+        try {
+          const a = Math.min(...parts.map(p => p.segs[0][0])), b = Math.max(...parts.map(p => p.segs[0][1]));
+          setStatus('Mejorando el audio de todo el video (una sola vez)…', null);
+          await run(['-ss', String(a), '-t', String(b - a), '-i', inp.src, '-vn', '-af', ENHf().replace(/,$/, ''), '-ar', '44100', '-c:a', 'aac', '-b:a', '160k', 'enh.m4a'], b - a, t => setBar(t * 0.12));
+          const path = await writeNative(new Blob([await takeFile('enh.m4a')]), job.id, 'audio-mejorado.m4a');
+          enhTrack = { uri: path.startsWith('/') ? 'file://' + path : path, a, dur: b - a };
+        } catch (e) { console.warn('audio mejorado de una vez', e); enhTrack = null; }
+      }
       for (let i = 0; i < n; i++) {
         const part = parts[i]; FP.i = i;
         const allLayers = await layersFor(part, i + 1, n, await wordsFor(i), W, H);
@@ -1049,8 +1064,8 @@ async function runCut() {
         if (NATIVE && S.src.uri) {
           try {
             setStatus(`Procesando parte ${i + 1} de ${n} con el procesador del teléfono…`);
-            const p = await nativePart(job, part, i, n, cums[i], layers, rf, W, H, t => tick(i, t * ($('enhance').checked ? 0.8 : 1)));
-            if ($('enhance').checked && S.hasAudio) {
+            const p = await nativePart(job, part, i, n, cums[i], layers, rf, W, H, t => tick(i, t * ($('enhance').checked && !enhTrack ? 0.8 : 1)), enhTrack);
+            if ($('enhance').checked && S.hasAudio && !enhTrack) {
               setStatus(`Mejorando el audio de la parte ${i + 1} de ${n}…`);
               const blob = await (await fetch(fileSrc(p.path) + '?r=' + Date.now())).blob();
               inp = await mountInputs([['nat', new File([blob], 'nat.mp4')]]);
@@ -1086,7 +1101,7 @@ async function runCut() {
 }
 
 // ---------------- procesador del teléfono (Android) ----------------
-async function nativePart(job, part, i, n, cum, layers, rf, W, H, onP) {
+async function nativePart(job, part, i, n, cum, layers, rf, W, H, onP, enhTrack) {
   const sub = await WA.addListener('progress', r => { if (r.index === i + 1) onP(r.progress); });
   try {
     const sw = S.src.w, sh = S.src.h, portrait = sw && sh && sw / sh <= 9 / 16 + 0.02;
@@ -1104,7 +1119,7 @@ async function nativePart(job, part, i, n, cum, layers, rf, W, H, onP) {
       segs: part.segs.map(([a, b]) => [Math.round(a * 1000), Math.round(b * 1000)]),
       width: sw, height: sh, outW: W, outH: H, frame: reframe ? 'reframe' : (fr === 'none' ? 'none' : 'blur'), reframe,
       layers: ls, fade: $('fade').checked, fadeIn: fadeEnds().fin, fadeOut: fadeEnds().fout, hasAudio: S.hasAudio, bitrate: BITRATE[S.quality] * 1000, enhanceImage: $('enhanceImg').checked,
-      music: $('useMusic').checked && S.music && S.music.uri ? { uri: S.music.uri, startMs: Math.round(musicOffsetAt(cum) * 1000), durationMs: Math.round((S.music.duration || 0) * 1000), mix: $('musicMode').value === 'mix' } : null
+      music: enhTrack ? { uri: enhTrack.uri, startMs: Math.round((part.segs[0][0] - enhTrack.a) * 1000), durationMs: Math.round(enhTrack.dur * 1000), mix: false } : $('useMusic').checked && S.music && S.music.uri ? { uri: S.music.uri, startMs: Math.round(musicOffsetAt(cum) * 1000), durationMs: Math.round((S.music.duration || 0) * 1000), mix: $('musicMode').value === 'mix' } : null
     });
     return { name: `${job.base} - parte ${i + 1}.mp4`, path: r.path, url: fileSrc(r.path) + '?v=' + Date.now() };
   } finally { if (sub && sub.remove) sub.remove(); }
@@ -1260,7 +1275,7 @@ function renderResults() {
     ? 'Mira cada parte. <b>Publicar todas en orden</b> te lleva a WhatsApp una parte tras otra; también puedes programar recordatorios.'
     : 'Mira cada parte. Toca <b>Compartir</b> y elige <b>WhatsApp → Mi estado</b>, o usa <b>Publicar todas en orden</b>.';
   $('parts').innerHTML = job.parts.map((o, i) => `
-    <div class="part" id="part${i}">
+    <div class="part${o.sent ? ' sent' : ''}" id="part${i}">
       <video src="${esc(o.url)}#t=0.1" controls playsinline preload="metadata" data-i="${i}"></video>
       <div class="info"><b>Parte ${i + 1}</b><span class="tag" id="d${i}">…</span></div>
       <div class="acts">${NATIVE
@@ -1283,6 +1298,7 @@ async function publishOne(i) {
     await navigator.share({ files });
   }
   const el = $('part' + i); if (el) el.classList.add('sent');
+  o.sent = true; PUB.last = i; PUB.away = NATIVE; PUB.t = Date.now(); markSent(i);
 }
 $('parts').onclick = async e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -1305,7 +1321,7 @@ function openSheet() {
   $('sheetGo').hidden = qi >= n;
   $('sheetGo').textContent = `Publicar parte ${qi + 1}`;
   $('sheetStop').textContent = qi >= n ? 'Cerrar' : 'Terminar';
-  $('schedRow').hidden = !NATIVE || qi >= n - 1 || qi === 0;
+  $('schedRow').hidden = !NATIVE || qi >= n;
   const v = $('sheetVid'); if (qi < n) { v.src = S.job.parts[qi].url + '#t=0.1'; v.hidden = false; } else v.hidden = true;
   $('sheet').classList.add('open');
 }
@@ -1321,12 +1337,15 @@ $('schedBtn').onclick = async () => {
     const perm = await LN.requestPermissions();
     if (perm.display !== 'granted') { $('schedMsg').textContent = 'Activa las notificaciones de la app para usar recordatorios.'; return; }
     const every = +$('schedEvery').value, n = S.job.parts.length, now = Date.now(), list = [];
+    let base = now + every * 60000;
+    if ($('schedAt').value) { const [hh, mm] = $('schedAt').value.split(':').map(Number), d = new Date(); d.setHours(hh, mm, 0, 0); if (d.getTime() < now + 30000) d.setDate(d.getDate() + 1); base = d.getTime(); }
     for (let k = qi, j = 1; k < n; k++, j++) list.push({
       id: Math.floor(Math.random() * 1e9), title: 'Hora de publicar tu estado', body: `${S.job.base}: parte ${k + 1} de ${n}`,
-      schedule: { at: new Date(now + j * every * 60000), allowWhileIdle: true }, extra: { job: S.job.id, index: k }
+      schedule: { at: new Date(base + (j - 1) * every * 60000), allowWhileIdle: true }, extra: { job: S.job.id, index: k }
     });
     await LN.schedule({ notifications: list });
-    $('schedMsg').textContent = `Listo: te avisaré ${list.length === 1 ? 'para la siguiente parte' : `para las ${list.length} partes restantes`}, ${$('schedEvery').selectedOptions[0].text}.`;
+    const hhmm = new Date(base).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    $('schedMsg').textContent = `${tr('Listo: te avisaré desde las')} ${hhmm}${list.length > 1 ? ', ' + $('schedEvery').selectedOptions[0].text : ''} (${list.length} ${tr(list.length === 1 ? 'parte' : 'partes')}).`;
   } catch (e) { $('schedMsg').textContent = 'No se pudieron programar: ' + e.message; }
 };
 
@@ -1869,9 +1888,9 @@ $('planCtl').addEventListener('click', e => { const b = e.target.closest('[data-
 // ---------- trabajo en segundo plano ----------
 const bg = {
   on: false, last: 0,
-  start(title) { if (!NATIVE) return; this.on = true; this.title = title; WA.keepAwake({ on: true, title, text: tr('Puedes salir de la app; te avisaremos al terminar.'), progress: 0 }).catch(() => {}); },
+  start(title) { if (!NATIVE) return; const h = document.getElementById('bgHint'); if (h) h.hidden = false; this.on = true; this.title = title; WA.keepAwake({ on: true, title, text: tr('Puedes salir de la app; te avisaremos al terminar.'), progress: 0 }).catch(() => {}); },
   progress(r, text) { if (!this.on || Date.now() - this.last < 2000) return; this.last = Date.now(); WA.keepAwake({ on: true, title: this.title, text: text || '', progress: Math.round(r * 100) }).catch(() => {}); },
-  stop() { if (!NATIVE || !this.on) return; this.on = false; WA.keepAwake({ on: false }).catch(() => {}); },
+  stop() { const h = document.getElementById('bgHint'); if (h) h.hidden = true; if (!NATIVE || !this.on) return; this.on = false; WA.keepAwake({ on: false }).catch(() => {}); },
   done(title, text) { if (NATIVE && document.hidden) WA.notifyDone({ title, text: text || '' }).catch(() => {}); }
 };
 const _setBar = setBar;
@@ -1903,13 +1922,16 @@ $('batchBtn').onclick = async () => {
 $('batchStop').onclick = () => { BATCH.stop = true; $('batchMsg').textContent = tr('Se detendrá al terminar el video actual.'); };
 
 // ---------- mi estilo ----------
-const STYLE_IDS = ['smart', 'condense', 'frame', 'enhanceImg', 'stabilize', 'bgMode', 'captions', 'asrModel', 'asrLang', 'capStyle', 'capPos', 'transMode', 'transTo', 'label', 'hook', 'hookText', 'cont',
+const STYLE_IDS = ['smart', 'condense', 'frame', 'enhanceImg', 'stabilize', 'bgMode', 'captions', 'asrModel', 'asrLang', 'capStyle', 'capPos', 'capKeys', 'capEmoji', 'coverOn', 'transMode', 'transTo', 'label', 'hook', 'hookText', 'cont', 'useMusic', 'musicMode', 'useDub',
   'enhance', 'fade', 'useVoice', 'voiceText', 'voiceSel', 'voiceRate', 'voiceWhere', 'useLogo', 'useCta', 'ctaWhere', 'useStickers', 'stPrice', 'stCount', 'stBadge', 'stQr', 'viz'];
-function snapshot() { const o = { limit: S.limit, mode: S.mode, quality: S.quality }; STYLE_IDS.forEach(id => { const el = $(id); o[id] = el.type === 'checkbox' ? el.checked : el.value; }); return o; }
+function snapshot() { const o = { limit: S.limit, mode: S.mode, quality: S.quality, dest: S.dest }; STYLE_IDS.forEach(id => { const el = $(id); o[id] = el.type === 'checkbox' ? el.checked : el.value; }); return o; }
 function applyStyle(o) {
   if (!o) return;
   STYLE_IDS.forEach(id => { if (!(id in o)) return; const el = $(id); if (el.type === 'checkbox') el.checked = o[id]; else el.value = o[id]; });
+  if (o.dest && DESTS[o.dest]) { S.dest = o.dest; store.set('dest', o.dest); }
   ['limit', 'mode', 'quality'].forEach(k => { if (o[k] != null) { S[k] = o[k]; store.set(k, o[k]); } });
+  if (o.dest && o.limit) store.set('limit_' + o.dest, o.limit);
+  try { paintDest(); } catch {}
   document.querySelectorAll('#limitCtl button').forEach(b => b.classList.toggle('on', +b.dataset.v === S.limit));
   document.querySelectorAll('#modeCtl button').forEach(b => b.classList.toggle('on', b.dataset.v === S.mode));
   document.querySelectorAll('#qualCtl button').forEach(b => b.classList.toggle('on', b.dataset.v === S.quality));
@@ -2189,7 +2211,7 @@ $('dlSave').onclick = async () => {
 };
 
 // ---------------- configuración y acerca de ----------------
-const APP_VERSION = '6.3';
+const APP_VERSION = '6.4';
 const ACCENT_NAMES = { aurora: 'Aurora', whatsapp: 'Verde WhatsApp', ocean: 'Océano', violet: 'Violeta', sunset: 'Atardecer', rose: 'Rosa', gold: 'Dorado' };
 const UI_DEF = { mode: 'dark', accent: 'aurora', design: 'modern', size: 'md', motion: true, glass: 'mid', swipe: true };
 let UI = { ...UI_DEF, ...store.get('ui', {}) };
@@ -2347,9 +2369,13 @@ function ceRender() {
   }).join('');
 }
 function ceFix(i) { const p = CE.parts[i]; p.dur = p.segs.reduce((s, [a, b]) => s + b - a, 0); }
+const CE_UNDO = [];
+function cePush() { CE_UNDO.push(JSON.stringify(CE.parts)); if (CE_UNDO.length > 40) CE_UNDO.shift(); $('ceUndo').disabled = false; $('ceUndo').textContent = `↶ ${tr('Deshacer')} (${CE_UNDO.length})`; }
+$('ceUndo').onclick = () => { if (!CE_UNDO.length) return; CE.parts = JSON.parse(CE_UNDO.pop()); ceStop(); ceRender(); $('ceUndo').disabled = !CE_UNDO.length; $('ceUndo').textContent = CE_UNDO.length ? `↶ ${tr('Deshacer')} (${CE_UNDO.length})` : `↶ ${tr('Deshacer')}`; };
 $('ceList').onclick = e => {
   const b = e.target.closest('[data-a]'); if (!b) return;
   const i = +b.closest('[data-i]').dataset.i, p = CE.parts[i], a = b.dataset.a, step = 0.5;
+  if (a !== 'play') cePush();
   const prevEnd = i > 0 ? CE.parts[i - 1].segs[CE.parts[i - 1].segs.length - 1][1] : 0;
   const nextStart = i < CE.parts.length - 1 ? CE.parts[i + 1].segs[0][0] : S.src.duration;
   if (a === 'play') return cePlay(i);
@@ -2389,6 +2415,7 @@ $('cutEdBtn').onclick = () => {
   const src = $('preview').firstElementChild; CE.media = src ? src.cloneNode() : null;
   if (CE.media) { CE.media.removeAttribute('controls'); CE.media.muted = false; CE.media.playsInline = true; $('ceStage').replaceChildren(CE.media); }
   CE.words = null; $('ceWords').hidden = !$('captions').checked || !S.hasAudio; $('ceMsg').textContent = '';
+  CE_UNDO.length = 0; $('ceUndo').disabled = true; $('ceUndo').textContent = `↶ ${tr('Deshacer')}`;
   ceRender(); $('cutEd').hidden = false;
 };
 $('ceWords').onclick = async () => {
@@ -2609,8 +2636,8 @@ async function computeVisual() {
   } catch (e) { $('visMsg').textContent = tr('No se pudo analizar la imagen: #').replace('#', e.message || e); $('visAi').checked = false; }
 }
 $('visAi').onchange = () => { if ($('visAi').checked) computeVisual(); else { $('visMsg').textContent = ''; updatePlan(); } };
-{ const _ui = updateUI; updateUI = (...a) => { const r = _ui(...a); $('visAiRow').hidden = !(S.src && S.src.kind === 'video' && S.plan === 'best'); return r; }; }
-{ const _run = runCut; runCut = async (...a) => { if ($('visAi').checked && S.plan === 'best') await computeVisual(); return _run(...a); }; }
+{ const _ui = updateUI; updateUI = (...a) => { const r = _ui(...a); $('visAiRow').hidden = !(S.src && S.src.kind === 'video' && (S.plan === 'best' || S.plan === 'clip')); return r; }; }
+{ const _run = runCut; runCut = async (...a) => { if ($('visAi').checked && (S.plan === 'best' || S.plan === 'clip')) await computeVisual(); return _run(...a); }; }
 
 // ---------- doblaje ----------
 function dubSentences(words, segs) {
@@ -3167,7 +3194,7 @@ function paintSecSums() {
   const L = {
     text: [on('captions') && tr('Subtítulos'), on('label') && '1/3', val('hook') && tr('Gancho'), on('cont') && tr('«Continúa…»')],
     audio: [on('enhance') && tr('Audio mejorado'), on('useMusic') && tr('Canción'), on('useVoice') && tr('Voz en off'), on('useDub') && tr('Doblaje'), on('fade') && tr('Inicio y final suaves')],
-    image: isV ? [val('frame') !== 'none' && tr(val('frame') === 'reframe' ? 'Vertical que sigue a la persona' : 'Vertical 9:16'), on('enhanceImg') && tr('Imagen mejorada'), on('stabilize') && tr('Estabilizado'), val('bgMode') !== 'none' && tr('Fondo cambiado')]
+    image: isV ? [on('coverOn') && tr('Portada'), val('frame') !== 'none' && tr(val('frame') === 'reframe' ? 'Vertical que sigue a la persona' : 'Vertical 9:16'), on('enhanceImg') && tr('Imagen mejorada'), on('stabilize') && tr('Estabilizado'), val('bgMode') !== 'none' && tr('Fondo cambiado')]
                : [($('title').value || '').trim() && tr('Texto'), S.cover && tr('Foto de fondo'), on('viz') && tr('Barras animadas')],
     biz: [on('useLogo') && tr('Logo'), on('useCta') && tr('Mensaje final'), on('useFree') && tr('Stickers'), on('useStickers') && tr('Stickers de venta')],
     speed: [isV && (S.mode === 'fast' ? tr('Rápido sin recomprimir') : tr('Exacto')), on('smart') && tr('Cortes en pausas'), on('condense') && tr('Sin silencios')],
@@ -3348,3 +3375,262 @@ document.addEventListener('keydown', e => {
 ['obLang', 'uiLang', 'setLang'].forEach(id => $(id) && $(id).addEventListener('change', () => setTimeout(paintHello, 50)));
 // solo para pruebas automáticas (index.html?debug)
 if (/[?&]debug\b/.test(location.search)) window.__dbg = { S, planParts, quietest, naturalCut, get planCache() { return planCache; } };
+
+// ======================= v6.4 · bloque 2: portada, ganchos =======================
+// ---------- portada: la imagen más nítida, colorida y bien expuesta del video ----------
+const COVER = { cands: [], i: 0, key: '', img: null, busy: false };
+function frameScore(g, w, h) {
+  const d = g.getImageData(0, 0, w, h).data, n = w * h, gray = new Float32Array(n);
+  let sl = 0, sl2 = 0, rgS = 0, rgS2 = 0, ybS = 0, ybS2 = 0;
+  for (let i = 0, p = 0; i < n; i++, p += 4) {
+    const r = d[p], gg = d[p + 1], b = d[p + 2], l = (0.299 * r + 0.587 * gg + 0.114 * b) / 255; gray[i] = l; sl += l; sl2 += l * l;
+    const rg = r - gg, yb = 0.5 * (r + gg) - b; rgS += rg; rgS2 += rg * rg; ybS += yb; ybS2 += yb * yb;
+  }
+  const mean = sl / n, contrast = Math.sqrt(Math.max(0, sl2 / n - mean * mean));
+  const sdRg = Math.sqrt(Math.max(0, rgS2 / n - (rgS / n) ** 2)), sdYb = Math.sqrt(Math.max(0, ybS2 / n - (ybS / n) ** 2));
+  const color = (Math.sqrt(sdRg ** 2 + sdYb ** 2) + 0.3 * Math.hypot(rgS / n, ybS / n)) / 100;
+  let lap = 0, lap2 = 0, m = 0;
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x, v = 4 * gray[i] - gray[i - 1] - gray[i + 1] - gray[i - w] - gray[i + w]; lap += v; lap2 += v * v; m++; }
+  const sharp = Math.sqrt(Math.max(0, lap2 / m - (lap / m) ** 2));
+  if (mean < 0.08 || mean > 0.95) return -1; // negro o quemado
+  return sharp * 6 + Math.min(1.2, color) * 0.8 + contrast * 1.5 - Math.abs(mean - 0.5) * 0.8;
+}
+async function findCovers() {
+  if (!S.src || S.src.kind !== 'video' || !media || COVER.busy) return;
+  const a = S.start || 0, b = S.end || S.src.duration || 0, key = `${S.src.name}|${a.toFixed(1)}|${b.toFixed(1)}`;
+  if (COVER.key === key && COVER.cands.length) return paintCover();
+  COVER.busy = true; COVER.key = key; COVER.cands = []; COVER.img = null; $('coverPick').hidden = false; $('coverInfo').textContent = tr('Buscando la mejor imagen…'); $('coverImg').removeAttribute('src');
+  try {
+    const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = media.currentSrc || media.src;
+    await new Promise(r => { v.onloadeddata = r; v.onerror = r; setTimeout(r, 8000); });
+    if (!v.videoWidth) return;
+    const c = document.createElement('canvas'), w = 96, h = Math.max(32, Math.round(96 * v.videoHeight / v.videoWidth)); c.width = w; c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true }), N = 16, sc = [];
+    for (let k = 0; k < N; k++) {
+      const t = a + (b - a) * (k + 0.5) / N;
+      v.currentTime = t; await new Promise(r => { v.onseeked = r; setTimeout(r, 2500); });
+      g.drawImage(v, 0, 0, w, h); sc.push({ t, s: frameScore(g, w, h) });
+    }
+    sc.sort((x, y) => y.s - x.s);
+    // las 4 mejores, separadas al menos un 8 % del tramo entre sí
+    const pick = []; for (const x of sc) { if (x.s < 0) continue; if (pick.every(p => Math.abs(p.t - x.t) > (b - a) * 0.08)) pick.push(x); if (pick.length === 4) break; }
+    for (const p of pick) { v.currentTime = p.t; await new Promise(r => { v.onseeked = r; setTimeout(r, 2500); }); p.img = await createImageBitmap(v); }
+    v.removeAttribute('src'); v.load();
+    COVER.cands = pick; COVER.i = 0; paintCover();
+  } catch (e) { console.warn('portada', e); $('coverInfo').textContent = tr('No pude elegir una portada.'); }
+  finally { COVER.busy = false; }
+}
+function paintCover() {
+  const c = COVER.cands[COVER.i]; if (!c) return;
+  COVER.img = c.img;
+  const cv = document.createElement('canvas'), k = 256 / c.img.height; cv.width = Math.round(c.img.width * k); cv.height = 256;
+  cv.getContext('2d').drawImage(c.img, 0, 0, cv.width, cv.height);
+  $('coverImg').src = cv.toDataURL('image/jpeg', 0.8);
+  $('coverInfo').textContent = `${tr('Imagen del segundo')} ${fmt(Math.round(c.t))} · ${COVER.i + 1}/${COVER.cands.length}`;
+}
+$('coverNext').onclick = () => { if (!COVER.cands.length) return; COVER.i = (COVER.i + 1) % COVER.cands.length; paintCover(); };
+$('coverOn').addEventListener('change', () => { $('coverPick').hidden = !$('coverOn').checked; if ($('coverOn').checked) findCovers(); });
+['start', 'end'].forEach(id => $(id).addEventListener('change', () => { if ($('coverOn').checked) { COVER.key = ''; setTimeout(findCovers, 800); } }));
+{ const _ls = loadSource; loadSource = async o => { COVER.key = ''; COVER.cands = []; COVER.img = null; const r = await _ls(o); $('coverPick').hidden = !$('coverOn').checked || !S.src || S.src.kind !== 'video'; if ($('coverOn').checked && S.src && S.src.kind === 'video') setTimeout(findCovers, 1500); return r; }; }
+$('coverOn').checked = store.get('chk_coverOn', false); $('coverOn').addEventListener('change', () => store.set('chk_coverOn', $('coverOn').checked));
+['capKeys', 'capEmoji'].forEach(id => { $(id).checked = store.get('chk_' + id, $(id).checked); $(id).addEventListener('change', () => store.set('chk_' + id, $(id).checked)); });
+
+// ---------- ganchos con IA ----------
+function uiLang() { return (document.documentElement.lang || 'es').slice(0, 2); }
+function hookOffline(text) {
+  const L = uiLang(), t = (text || '').toLowerCase();
+  const price = (text || '').match(/\$\s?\d[\d.,]*|\d[\d.,]*\s?(mil|pesos|reales|dólares|usd)/i);
+  const B = {
+    es: { price: p => `¡Solo ${p}! 💰`, free: '¡Gratis! Mira cómo 🎁', ship: 'Envío a domicilio 🚚', today: 'Solo por hoy ⏰', new: 'Recién llegado ✨', q: '¿Sabías esto? 🤔', gen: ['Míralo hasta el final 👀', 'Esto te va a encantar 😍', 'Nadie te cuenta esto 🤫', 'Atento a lo que viene 🔥', 'No te lo pierdas 🙌'] },
+    pt: { price: p => `Só ${p}! 💰`, free: 'Grátis! Veja como 🎁', ship: 'Entrega em casa 🚚', today: 'Só hoje ⏰', new: 'Acabou de chegar ✨', q: 'Você sabia? 🤔', gen: ['Veja até o final 👀', 'Você vai amar 😍', 'Ninguém te conta isso 🤫', 'Olha o que vem aí 🔥', 'Não perca 🙌'] },
+    en: { price: p => `Only ${p}! 💰`, free: 'Free! See how 🎁', ship: 'Home delivery 🚚', today: 'Today only ⏰', new: 'Just arrived ✨', q: 'Did you know? 🤔', gen: ['Watch till the end 👀', "You'll love this 😍", 'Nobody tells you this 🤫', "Wait for what's next 🔥", "Don't miss it 🙌"] }
+  }[L] || null;
+  const b = B || { price: p => `¡Solo ${p}! 💰`, gen: ['Míralo hasta el final 👀'] };
+  const out = [];
+  if (price) out.push(b.price(price[0].trim()));
+  if (/gratis|grátis|free/.test(t) && b.free) out.push(b.free);
+  if (/envío|envio|domicilio|entrega|delivery/.test(t) && b.ship) out.push(b.ship);
+  if (/hoy|hoje|today|promo|oferta/.test(t) && b.today) out.push(b.today);
+  if (/nuev|novo|nova|new|lleg/.test(t) && b.new) out.push(b.new);
+  if (/\?/.test(t) && b.q) out.push(b.q);
+  const gen = [...b.gen].sort(() => Math.random() - 0.5);
+  while (out.length < 3 && gen.length) out.push(gen.shift());
+  return out.slice(0, 3);
+}
+async function transcriptForIdeas() {
+  const w = knownWords() || (() => { for (const c of WC.values()) if (c.words.length) return c.words; return null; })();
+  if (w) return w.map(x => x.w).join(' ');
+  if (WH && S.src && S.src.uri && !whBroken) {
+    const st = await whStatus($('asrModel').value);
+    if (st && st.native && st.ready) {
+      const a = S.start || 0, b = Math.min(S.end || S.src.duration || 40, a + 45);
+      try { const ws = await whRange(a, b, $('asrModel').value, $('asrLang').value, true, ''); wcAdd(wcOf($('asrModel').value, $('asrLang').value), a, b, ws); return ws.map(x => x.w).join(' '); } catch {}
+    }
+  }
+  return '';
+}
+$('hookAI').onclick = async () => {
+  const btn = $('hookAI'); btn.disabled = true; const old = btn.textContent; btn.textContent = tr('Pensando ganchos…');
+  let ideas = [];
+  try {
+    const text = await transcriptForIdeas(), key = gemKey(), L = uiLang();
+    const name = (S.src && S.src.name || '').replace(/\.[^.]+$/, ''), biz = (profile().name || '');
+    if (key) {
+      const lang = { es: 'español', pt: 'portugués de Brasil', en: 'inglés' }[L] || 'español';
+      const prompt = `Eres experto en marketing para ${dest().name} (${tr(dest().many)}). Escribe 3 ganchos MUY cortos (máximo 6 palabras cada uno), en ${lang}, para mostrar en los primeros 2 segundos del video y que la gente quiera verlo completo. Cada uno con un emoji al final. Solo las 3 líneas, sin numerar ni comillas.\nNegocio: ${biz || 'no indicado'}\nArchivo: ${name}\nLo que se dice en el video: ${text.slice(0, 1500) || '(sin voz)'}`;
+      try { ideas = (await AI.geminiText(key, prompt)).split('\n').map(x => x.replace(/^[\s\-*\d.)"«]+|["»]+$/g, '').trim()).filter(x => x && x.length <= 60).slice(0, 3); } catch (e) { console.warn('gemini ganchos', e); }
+    }
+    if (ideas.length < 3) ideas = [...ideas, ...hookOffline(text)].slice(0, 3);
+  } finally { btn.disabled = false; btn.textContent = old; }
+  $('hookIdeas').innerHTML = ideas.map(x => `<button type="button">${esc(x)}</button>`).join('');
+  $('hookIdeas').hidden = !ideas.length;
+};
+$('hookIdeas').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  $('hook').value = 'custom'; $('hookText').hidden = false; $('hookText').value = b.textContent;
+  $('hook').dispatchEvent(new Event('change')); $('hookText').dispatchEvent(new Event('input'));
+  $('hookIdeas').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+};
+
+// ======================= v6.4 · bloque 3: publicación guiada y proyectos =======================
+const PUB = { last: -1, away: false, t: 0 };
+function markSent(i) {
+  if (!S.job) return;
+  const h = store.get('historial', []), j = h.find(x => x.id === S.job.id);
+  if (j && j.parts[i]) { j.parts[i].sent = true; store.set('historial', h); }
+}
+// al volver de WhatsApp (u otra red), la app propone la parte siguiente
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !PUB.away || !S.job) return;
+  PUB.away = false;
+  if (Date.now() - PUB.t < 1500) return; // no se llegó a salir de verdad
+  const n = S.job.parts.length, i = PUB.last, next = S.job.parts.findIndex((o, k) => k > i && !o.sent);
+  if (navigator.vibrate) try { navigator.vibrate([12, 60, 12]); } catch {}
+  if ($('sheet').classList.contains('open')) { $('sheetGo').classList.add('pulse'); setTimeout(() => $('sheetGo').classList.remove('pulse'), 2400); return; }
+  if (next < 0) { toast(tr('¡Listo! Publicaste todas las partes 🎉')); return; }
+  $('nextT').textContent = tr('✓ Parte # subida').replace('#', i + 1);
+  $('nextS').textContent = tr('Sigue la parte # de #').replace('#', next + 1).replace('#', n);
+  $('nextGo').textContent = tr('Subir parte #').replace('#', next + 1);
+  $('nextGo').dataset.i = next; $('nextBar').hidden = false;
+  clearTimeout(PUB.hideT); PUB.hideT = setTimeout(() => { $('nextBar').hidden = true; }, 20000);
+});
+$('nextGo').onclick = async () => { $('nextBar').hidden = true; try { await publishOne(+$('nextGo').dataset.i); } catch (err) { if (err.name !== 'AbortError') toast(err.message || 'No se pudo publicar'); } };
+$('nextX').onclick = () => { $('nextBar').hidden = true; };
+
+// ---------- proyectos: guardar y seguir después ----------
+function projList() { return store.get('proyectos', []); }
+function renderProjects() {
+  const L = projList();
+  $('projCard').hidden = !L.length;
+  $('projList').innerHTML = L.map(p => `<div class="pj"><b>${esc(p.title || p.src.name)}<small>${esc(DESTS[p.style && p.style.dest] ? DESTS[p.style.dest].name : '')} · ${fmt(Math.round((p.end || 0) - (p.start || 0)))} · ${new Date(p.date).toLocaleString(LANG, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></b>
+    <button type="button" class="small primary" data-po="${esc(p.id)}">${esc(tr('Abrir'))}</button><button type="button" class="small ghost" data-pd="${esc(p.id)}" aria-label="${esc(tr('Borrar'))}">🗑️</button></div>`).join('');
+}
+$('projSave').onclick = () => {
+  if (!S.src) return;
+  const id = S.projId || ('p' + Date.now().toString(36)), L = projList().filter(p => p.id !== id);
+  const c = wcOf($('asrModel').value, $('asrLang').value);
+  const p = {
+    id, date: Date.now(), title: ($('title').value || S.src.name || '').replace(/\.[^.]+$/, '').slice(0, 60),
+    src: { name: S.src.name, size: S.src.size || 0, kind: S.src.kind, uri: S.src.uri || null, mime: S.src.mime || '', duration: S.src.duration || 0 },
+    start: S.start, end: S.end, plan: S.plan, manual: S.manual || null, style: snapshot(), free: S.free || [],
+    words: c.words.length ? { model: $('asrModel').value, lang: $('asrLang').value, ivs: c.ivs, words: c.words } : null,
+    titleText: $('title').value || ''
+  };
+  L.unshift(p); store.set('proyectos', L.slice(0, 20)); S.projId = id; renderProjects();
+  $('projMsg').textContent = tr('Guardado ✓'); setTimeout(() => { $('projMsg').textContent = ''; }, 2500);
+};
+async function openProject(id) {
+  const p = projList().find(x => x.id === id); if (!p) return;
+  let o = null;
+  if (NATIVE && p.src.uri) { try { if ((await WA.canRead({ uri: p.src.uri })).ok) o = { uri: p.src.uri, name: p.src.name, mime: p.src.mime, size: p.src.size }; } catch {} }
+  if (!o) {
+    toast(tr('Vuelve a elegir «#» para abrir el proyecto.').replace('#', p.src.name));
+    o = await pickOne('video'); if (!o) return;
+    if (o.name !== p.src.name && !confirm(tr('El archivo elegido tiene otro nombre. ¿Abrir el proyecto con este archivo?'))) return;
+  }
+  await loadSource(o);
+  for (let k = 0; k < 80 && !S.analyzed; k++) await new Promise(r => setTimeout(r, 250));
+  applyStyle(p.style);
+  S.start = Math.max(0, Math.min(p.start, S.src.duration - 1)); S.end = Math.min(S.src.duration, p.end); syncInputs(); layoutScrub();
+  if (p.plan) { S.plan = p.plan; document.querySelectorAll('#planCtl button').forEach(b => b.classList.toggle('on', b.dataset.v === S.plan)); }
+  S.free = p.free || []; $('title').value = p.titleText || '';
+  if (p.words) { const c = wcOf(p.words.model, p.words.lang); c.ivs = p.words.ivs; c.words = p.words.words; }
+  S.projId = p.id; updateUI(); updatePlan();
+  if (p.manual) { S.manual = { ...p.manual, sig: planSig() }; updatePlan(); }
+  try { paintSecSums(); } catch {}
+  toast(tr('Proyecto abierto: «#»').replace('#', p.title || p.src.name));
+}
+$('projList').onclick = async e => {
+  const o = e.target.closest('[data-po]'), d = e.target.closest('[data-pd]');
+  if (o) openProject(o.dataset.po);
+  if (d) { store.set('proyectos', projList().filter(p => p.id !== d.dataset.pd)); renderProjects(); }
+};
+{ const _ls2 = loadSource; loadSource = async o => { S.projId = null; return _ls2(o); }; }
+{ const _rh = renderHistory; renderHistory = (...a) => { const r = _rh(...a); renderProjects(); return r; }; }
+renderProjects();
+
+// ======================= v6.4 · bloque 5: mejor clip y copia de seguridad =======================
+/** Un solo clip con el tramo más llamativo; empieza y termina en puntos naturales (pausa, frase, pulso o cambio de plano). */
+function clipParts(s, e) {
+  if (S.src.kind === 'video' && !S.vf) { ensureVF(); return []; }
+  if (!S.analyzed) return [];
+  const maxLen = Math.max(...dest().lens), len = Math.min(+$('clipLen').value || 30, maxLen, e - s);
+  if (len < 3) return [];
+  let score = A.interestPerSecond({ env: S.env, vf: S.src.kind === 'video' ? S.vf : null }, [s, e]);
+  if ($('visAi').checked && S.vis && S.vis.key === S.src.name + S.src.size) score = blendVisual(score, s, S.vis);
+  const words = knownWords();
+  if (words) { // más peso a los segundos con voz
+    const dens = new Float32Array(score.length); for (const w of words) { const i = Math.floor(w.s - s); if (i >= 0 && i < dens.length) dens[i]++; }
+    const mx = Math.max(1, ...dens); score = score.map((v, i) => v * 0.75 + 0.25 * dens[i] / mx);
+  }
+  const w = A.pickHighlights(score, [s, e], len, 1, S.vf ? S.vf.cuts : [])[0];
+  if (!w) return [];
+  let [a, b] = w;
+  if ($('smart').checked && S.envF) {
+    a = naturalCut(Math.max(s, a - 1.2), Math.min(e - 3, a + 1.2));
+    b = naturalCut(Math.max(a + 3, a + len - 3), Math.min(e, a + len));
+  }
+  a = snapFrame(a); b = Math.min(snapFrame(b), a + len);
+  return [{ segs: [[a, b]], dur: b - a }];
+}
+$('clipLen').value = String(store.get('sel_clipLen', 30)); $('clipLen').addEventListener('change', () => { store.set('sel_clipLen', +$('clipLen').value); updatePlan(); });
+
+// ---------- copia de seguridad ----------
+const BK_KEYS = ['perfil', 'estilos', 'estiloActivo', 'proyectos', 'historial', 'ui', 'dest', 'limit', 'mode', 'quality', 'lang', 'waApp', 'sel_clipLen'];
+function bkCollect() {
+  const data = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (BK_KEYS.includes(k) || /^(sel_|chk_|limit_)/.test(k)) data[k] = localStorage.getItem(k);
+  }
+  return { app: 'cortador-estados', version: APP_VERSION, date: new Date().toISOString(), data };
+}
+$('bkExport').onclick = async () => {
+  const name = `cortador-copia-${new Date().toISOString().slice(0, 10)}.json`;
+  const blob = new Blob([JSON.stringify(bkCollect())], { type: 'application/json' });
+  try {
+    if (NATIVE) {
+      const path = await writeNative(blob, 'copias', name);
+      await WA.shareFiles({ paths: [path], pkg: 'com.google.android.apps.docs' });
+      $('bkMsg').textContent = tr('Elige «Guardar en Drive» (o la carpeta que prefieras).');
+    } else {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+      $('bkMsg').textContent = tr('Copia descargada.');
+    }
+  } catch (e) { $('bkMsg').textContent = String(e.message || e).slice(0, 120); }
+};
+async function bkRestore(text) {
+  let j; try { j = JSON.parse(text); } catch { $('bkMsg').textContent = tr('Ese archivo no es una copia de la app.'); return; }
+  if (!j || j.app !== 'cortador-estados' || !j.data) { $('bkMsg').textContent = tr('Ese archivo no es una copia de la app.'); return; }
+  const n = Object.keys(j.data).length;
+  if (!confirm(tr('¿Restaurar la copia del #? Se reemplazarán tus ajustes actuales.').replace('#', new Date(j.date).toLocaleDateString(LANG)))) return;
+  for (const [k, v] of Object.entries(j.data)) localStorage.setItem(k, v);
+  $('bkMsg').textContent = tr('Copia restaurada (# datos). Reiniciando…').replace('#', n);
+  setTimeout(() => location.reload(), 900);
+}
+$('bkImport').onclick = async () => {
+  if (NATIVE) {
+    try { const o = await nativePick(['application/json', 'text/plain', 'application/octet-stream']); if (!o) return; const f = await ensureFile(o); await bkRestore(await f.text()); }
+    catch (e) { $('bkMsg').textContent = String(e.message || e).slice(0, 120); }
+  } else { $('bkFile').value = ''; $('bkFile').onchange = async () => { const f = $('bkFile').files[0]; if (f) await bkRestore(await f.text()); }; $('bkFile').click(); }
+};

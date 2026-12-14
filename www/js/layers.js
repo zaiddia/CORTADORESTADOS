@@ -70,6 +70,34 @@ export function buildCues(words, segs) {
   return cues;
 }
 
+// ---------- palabras clave y emojis en los subtítulos ----------
+const KEY_RX = /(\$|€|\d|gratis|grátis|free|hoy|hoje|today|ahora|agora|now|oferta|ofertas|promo|descuento|desconto|discount|sale|nuevo|nueva|novo|nova|new|envío|envio|shipping|último|última|últimos|solo|sólo|só|only|ya\b|precio|preço|price|regalo|presente|gift|2x1|%)/i;
+export function isKeyword(w) { return KEY_RX.test(String(w || '')); }
+const EMOJI = [
+  [/precio|preço|price|\$|pesos|dólar|dolar|reales|plata|dinero|dinheiro|money/i, '💰'], [/gratis|grátis|free|regalo|presente|gift/i, '🎁'],
+  [/envío|envio|domicilio|entrega|delivery|shipping/i, '🚚'], [/hoy|hoje|today|ahora|agora|now|ya$|rápido|rapido|quick/i, '⏰'],
+  [/oferta|promo|descuento|desconto|discount|sale|2x1|%/i, '🏷️'], [/nuev[oa]|nov[oa]|new|lanzamiento/i, '✨'],
+  [/amor|love|corazón|coração|heart|quiero|quero/i, '❤️'], [/fuego|fogo|fire|caliente|hot|brutal/i, '🔥'],
+  [/gracias|obrigad[oa]|thanks|thank/i, '🙏'], [/escríb|escreva|whatsapp|mensaje|mensagem|message|pedido|order/i, '💬'],
+  [/comida|food|hamburguesa|pizza|almuerzo|cena|delicios/i, '🍔'], [/zapato|tenis|sapato|shoe|sneaker/i, '👟'],
+  [/ropa|vestido|roupa|dress|camisa|blusa/i, '👗'], [/música|musica|music|canción|canção|song/i, '🎵'],
+  [/increíble|incrível|amazing|wow|mira|olha|look/i, '😱'], [/jaja|haha|kkk|risa|chiste/i, '😂'],
+  [/casa|hogar|home/i, '🏠'], [/carro|auto|moto|car/i, '🚗'], [/feliz|happy|alegr/i, '😄'], [/éxito|sucesso|success|ganar|ganhar|win/i, '🏆']
+];
+/** Añade como mucho un emoji por frase, detrás de la palabra que lo motiva. */
+export function decorateCues(cues, { emoji } = {}) {
+  if (!emoji || !cues) return cues;
+  let last = -9;
+  return cues.map((c, ci) => {
+    if (ci - last < 2) return c; // no en todas las frases seguidas
+    for (let k = 0; k < c.words.length; k++) {
+      const hit = EMOJI.find(([rx]) => rx.test(c.words[k].w));
+      if (hit) { last = ci; const w = c.words[k]; const words = [...c.words.slice(0, k + 1), { w: hit[1], s: w.s, e: w.e, emoji: true }, ...c.words.slice(k + 1)]; return { ...c, words }; }
+    }
+    return c;
+  });
+}
+
 // ---------- dibujo de capas ----------
 function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
 let logoBitmap = null, logoKey = '';
@@ -124,9 +152,10 @@ function drawCaption(g, W, H, st, o, u) {
     g.lineJoin = 'round'; g.lineWidth = 16 * u; g.strokeStyle = '#000'; g.strokeText(t, W / 2, y);
     g.fillStyle = (st.word % 2) ? '#ffe14d' : '#ffffff'; g.fillText(t, W / 2, y);
   } else {
-    const fs = (style === 'box' ? 46 : 54) * u;
-    g.font = `900 ${fs}px Rubik, sans-serif`; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
-    const space = g.measureText(' ').width, maxW = W * 0.84;
+    const fs = (style === 'box' ? 46 : style === 'bold' ? 62 : style === 'clean' ? 50 : style === 'bubble' ? 44 : 54) * u;
+    if (style === 'bold') words = words.map(w => w.emoji ? w : { ...w, w: w.w.toUpperCase() });
+    g.font = `${style === 'clean' ? 700 : 900} ${fs}px Rubik, sans-serif`; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+    const space = g.measureText(' ').width * (style === 'bold' ? 1.6 : 1) + (style === 'bubble' ? 26 * u : 0), maxW = W * 0.84;
     const lines = wrapWords(g, words, maxW, space);
     const lh = fs * 1.22, baseY = H * yFrac - (lines.length - 1) * lh / 2;
     lines.forEach((ln, li) => {
@@ -134,16 +163,25 @@ function drawCaption(g, W, H, st, o, u) {
       let x = (W - total) / 2; const y = baseY + li * lh;
       if (style === 'box') { g.fillStyle = 'rgba(0,0,0,.62)'; rr(g, x - 18 * u, y - fs * 0.92, total + 36 * u, fs * 1.24, 14 * u); g.fill(); }
       for (const w of ln) {
-        const on = w.i === hi;
+        const on = w.i === hi, key = o.capKeys !== false && !w.emoji && isKeyword(w.w);
         if (style === 'box') {
           if (on) { g.fillStyle = accent; rr(g, x - 6 * u, y - fs * 0.86, w.ww + 12 * u, fs * 1.1, 10 * u); g.fill(); }
-          g.fillStyle = on ? '#04210f' : '#fff'; g.fillText(w.w, x, y);
+          g.fillStyle = on ? '#04210f' : key ? '#ffe14d' : '#fff'; g.fillText(w.w, x, y);
         } else if (style === 'neon') {
-          g.save(); g.shadowColor = on ? accent : '#ff4fd8'; g.shadowBlur = 24 * u; g.fillStyle = on ? '#eafff3' : '#ffe6fb';
+          g.save(); g.shadowColor = on ? accent : key ? '#ffd23a' : '#ff4fd8'; g.shadowBlur = 24 * u; g.fillStyle = on ? '#eafff3' : key ? '#fff3b0' : '#ffe6fb';
           g.fillText(w.w, x, y); g.fillText(w.w, x, y); g.restore();
+        } else if (style === 'bubble') {
+          g.fillStyle = on ? accent : '#ffffff'; rr(g, x - 10 * u, y - fs * 0.9, w.ww + 20 * u, fs * 1.18, fs * 0.5); g.fill();
+          g.fillStyle = on ? '#04210f' : key ? '#d81b60' : '#111'; g.fillText(w.w, x, y);
+        } else if (style === 'clean') {
+          g.save(); g.shadowColor = 'rgba(0,0,0,.75)'; g.shadowBlur = 10 * u; g.shadowOffsetY = 2 * u;
+          g.fillStyle = on ? '#ffffff' : key ? '#ffe14d' : 'rgba(255,255,255,.88)'; g.fillText(w.w, x, y); g.restore();
         } else {
-          g.lineJoin = 'round'; g.lineWidth = 12 * u; g.strokeStyle = 'rgba(0,0,0,.85)'; g.strokeText(w.w, x, y);
-          g.fillStyle = on ? accent : '#ffffff'; g.fillText(w.w, x, y);
+          const up = style === 'bold' && on ? 1.08 : 1;
+          if (up !== 1) { g.save(); g.translate(x + w.ww / 2, y - fs * 0.35); g.scale(up, up); g.translate(-(x + w.ww / 2), -(y - fs * 0.35)); }
+          g.lineJoin = 'round'; g.lineWidth = (style === 'bold' ? 16 : 12) * u; g.strokeStyle = 'rgba(0,0,0,.9)'; g.strokeText(w.w, x, y);
+          g.fillStyle = on ? (style === 'bold' ? '#ffe14d' : accent) : key ? (style === 'bold' ? accent : '#ffe14d') : '#ffffff'; g.fillText(w.w, x, y);
+          if (up !== 1) g.restore();
         }
         x += w.ww + space;
       }
@@ -224,6 +262,11 @@ function drawConfetti(g, W, H, t, u) {
 function drawState(g, W, H, st, o) {
   g.clearRect(0, 0, W, H);
   const u = Math.min(W, H) / 720;
+  if (st.cover && o.cover && o.cover.img) { // portada: la mejor imagen del video, a pantalla completa
+    const im = o.cover.img, k = Math.max(W / im.width, H / im.height), iw = im.width * k, ih = im.height * k;
+    g.drawImage(im, (W - iw) / 2, (H - ih) / 2, iw, ih);
+    const gr = g.createLinearGradient(0, H * 0.55, 0, H); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.45)'); g.fillStyle = gr; g.fillRect(0, H * 0.55, W, H * 0.45);
+  }
   if (st.conf != null) drawConfetti(g, W, H, st.conf, u);
   if (o.logo) {
     const lw = Math.min(W * 0.22, 180 * u), lh = lw * o.logo.height / o.logo.width;
@@ -264,11 +307,13 @@ export async function renderLayers(opts) {
   const logo = await getLogo(opts.logo);
   const sk = opts.stickers || {}, hasSk = !!(sk.price || sk.countdown || sk.badge || sk.qr);
   const pulse = !!(sk.price || sk.countdown || sk.badge);
-  if (!logo && !opts.label && !(opts.cues && opts.cues.length) && !opts.cta && !hasSk && !(opts.texts && opts.texts.length) && !opts.confetti && !opts.watermark && !(opts.free && opts.free.length)) return [];
+  if (!logo && !opts.label && !(opts.cues && opts.cues.length) && !opts.cta && !hasSk && !(opts.texts && opts.texts.length) && !opts.confetti && !opts.watermark && !(opts.free && opts.free.length) && !opts.cover) return [];
+  const coverEnd = opts.cover ? Math.min(dur, opts.cover.until || 0.6) : 0;
   try { await document.fonts.load(`900 54px Rubik`); await document.fonts.load(`700 40px Rubik`); } catch {}
   const ctaStart = opts.cta ? Math.max(0, dur - (opts.ctaSecs || 3)) : Infinity;
   const b = new Set([0, dur]);
   if (ctaStart < dur) b.add(ctaStart);
+  if (coverEnd) b.add(coverEnd);
   for (const c of opts.cues || []) { b.add(c.s); b.add(Math.min(dur, c.e)); c.words.forEach(w => b.add(Math.max(c.s, Math.min(w.s, dur)))); }
   for (const x of opts.texts || []) { b.add(Math.max(0, x.s)); b.add(Math.min(dur, x.e)); }
   if (pulse) for (let t = 0.5; t < dur; t += 0.5) b.add(t);
@@ -277,22 +322,22 @@ export async function renderLayers(opts) {
   const pts = [...b].filter(t => t >= 0 && t <= dur).sort((x, y) => x - y);
   const stateAt = t => {
     const cue = (opts.cues || []).find(c => t >= c.s - 1e-3 && t < c.e - 1e-3) || null;
-    let word = -1; if (cue) cue.words.forEach((w, i) => { if (t >= w.s - 1e-3) word = i; });
+    let word = -1; if (cue) cue.words.forEach((w, i) => { if (!w.emoji && t >= w.s - 1e-3) word = i; });
     const texts = (opts.texts || []).map((x, i) => (t >= x.s - 1e-3 && t < x.e - 1e-3) ? i : '').join(',');
     const cf = conf && t >= conf[0] && t < conf[1] ? Math.floor(t * 8) / 8 : null;
-    return { cue, word, cta: t >= ctaStart - 1e-3, pulse: pulse ? Math.floor(t * 2) % 2 : 0, t, texts, conf: cf };
+    return { cue, word, cta: t >= ctaStart - 1e-3, pulse: pulse ? Math.floor(t * 2) % 2 : 0, t, texts, conf: cf, cover: t < coverEnd };
   };
   const spans = [];
   for (let i = 0; i < pts.length - 1; i++) {
     const s = pts[i], e = pts[i + 1]; if (e - s < 0.02) continue;
-    const st = stateAt((s + e) / 2), key = [st.cue ? st.cue.s : -1, st.word, st.cta, st.pulse, st.texts, st.conf].join(':');
+    const st = stateAt((s + e) / 2), key = [st.cue ? st.cue.s : -1, st.word, st.cta, st.pulse, st.texts, st.conf, st.cover].join(':');
     const last = spans[spans.length - 1];
     if (last && last.key === key) last.e = e; else spans.push({ s, e, key, st });
   }
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
   const o = { logo, logoPos: opts.logoPos || 'tl', label: opts.label, cta: opts.cta, accent: opts.accent, captionY: opts.captionY,
-    capStyle: opts.capStyle, capPos: opts.capPos, transMode: opts.transMode, translations: opts.translations, stickers: sk, texts: opts.texts, watermark: opts.watermark, free: opts.free };
+    capStyle: opts.capStyle, capPos: opts.capPos, capKeys: opts.capKeys, transMode: opts.transMode, translations: opts.translations, stickers: sk, texts: opts.texts, watermark: opts.watermark, free: opts.free, cover: opts.cover };
   const out = [];
   for (const sp of spans) {
     drawState(g, W, H, sp.st, o);

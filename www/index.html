@@ -129,11 +129,16 @@ button:disabled{opacity:.5;cursor:default}
     <p class="muted" id="limitNote" style="margin-top:6px" hidden>90 s solo funciona si tu WhatsApp ya lo permite.</p>
 
     <div class="stepH"><span class="stepN">2</span><div><b>¿Qué parte del archivo?</b><small>Todo seguido, solo lo mejor o las frases clave.</small></div></div>
-    <div class="seg-ctl" id="planCtl"><button type="button" data-v="all">Todo el tramo</button><button type="button" data-v="best">Solo lo mejor</button><button type="button" data-v="quotes">Frases clave</button></div>
+    <div class="seg-ctl" id="planCtl"><button type="button" data-v="all">Todo el tramo</button><button type="button" data-v="best">Solo lo mejor</button><button type="button" data-v="quotes">Frases clave</button><button type="button" data-v="clip">Mejor clip</button></div>
     <div id="quotesBox" class="row" hidden>
       <label for="quotesN" style="margin:0">Cuántos clips</label>
       <select id="quotesN" style="width:auto"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select>
       <span class="muted">Para prédicas, clases, entrevistas y en vivos: la app escucha todo y elige las frases más potentes, con subtítulos.<span class="pro">PRO</span></span>
+    </div>
+    <div id="clipBox" class="row" hidden>
+      <label for="clipLen" style="margin:0">Duración del clip</label>
+      <select id="clipLen" style="width:auto"><option value="15">15 s</option><option value="30" selected>30 s</option><option value="45">45 s</option><option value="60">60 s</option></select>
+      <span class="muted">Un solo clip con el momento más llamativo, que empieza y termina en un punto natural. Ideal para Reels, TikTok y Shorts.</span>
     </div>
     <div id="bestBox" class="row" hidden>
       <label for="bestN" style="margin:0">Cuántos estados</label>
@@ -173,11 +178,13 @@ button:disabled{opacity:.5;cursor:default}
             <div><label for="asrLang">Idioma</label><select id="asrLang"><option value="spanish">Español</option><option value="english">Inglés</option><option value="portuguese">Portugués</option><option value="auto">Detectar</option></select></div>
           </div>
           <div class="grid" style="margin-top:10px">
-            <div><label for="capStyle">Estilo</label><select id="capStyle"><option value="classic">Clásico (palabra en color)</option><option value="box">Caja</option><option value="pop">Una palabra a la vez</option><option value="neon">Neón</option></select></div>
+            <div><label for="capStyle">Estilo</label><select id="capStyle"><option value="classic">Clásico (palabra en color)</option><option value="box">Caja</option><option value="pop">Una palabra a la vez</option><option value="neon">Neón</option><option value="bold">Grande en mayúsculas</option><option value="clean">Limpio (sin borde)</option><option value="bubble">Globos</option></select></div>
             <div><label for="capPos">Posición</label><select id="capPos"><option value="bottom">Abajo</option><option value="middle">Centro</option><option value="top">Arriba</option></select></div>
             <div><label for="transMode">Traducción</label><select id="transMode"><option value="none">Sin traducir</option><option value="both">Dos idiomas</option><option value="translated">Solo traducido</option></select></div>
             <div><label for="transTo">Traducir a</label><select id="transTo"><option value="en">Inglés</option><option value="es">Español</option><option value="pt">Portugués</option><option value="fr">Francés</option><option value="it">Italiano</option><option value="de">Alemán</option></select></div>
           </div>
+          <label class="chk"><input type="checkbox" id="capKeys" checked><span>Resaltar palabras clave<small>Precios, «gratis», «hoy», «oferta»… salen en otro color.</small></span></label>
+          <label class="chk"><input type="checkbox" id="capEmoji"><span>Emojis automáticos<small>Añade un emoji según lo que se dice (💰 precio, 🚚 envío, 🔥…).</small></span></label>
           <div class="row"><button type="button" class="small" id="editCaps">✏️ Revisar y corregir subtítulos</button></div>
           <p class="muted" style="margin:8px 0 0">El modelo se descarga una sola vez (con Wi-Fi es mejor) y luego funciona sin internet.</p>
         </div>
@@ -185,6 +192,8 @@ button:disabled{opacity:.5;cursor:default}
         <label for="hook" style="margin-top:10px">Gancho al inicio (primeros 2 segundos)</label>
         <select id="hook"><option value="">Sin gancho</option><option>Mira esto 👀</option><option>Espera el final 😱</option><option>No te lo pierdas 🔥</option><option>¿Sabías que…? 🤔</option><option>Lo que nadie te dice</option><option value="custom">Escribir el mío…</option></select>
         <input id="hookText" placeholder="Tu gancho" style="margin-top:6px" hidden>
+        <div class="row" style="margin-top:6px"><button type="button" class="small" id="hookAI">✨ Proponer ganchos con IA</button></div>
+        <div class="chips hookIdeas" id="hookIdeas" hidden></div>
         <label class="chk"><input type="checkbox" id="cont"><span>«Continúa en el siguiente estado ➡️» al final de cada parte</span></label>
         </div>
       </details>
@@ -231,6 +240,8 @@ button:disabled{opacity:.5;cursor:default}
         <summary><i class="secIc" aria-hidden="true">🖼️</i><span class="secT"><b>Imagen y formato</b><small class="secSum" id="sum_image"></small></span></summary>
         <div class="secBody">
         <div id="imgGrp">
+        <label class="chk" style="margin-top:0"><input type="checkbox" id="coverOn"><span>Portada llamativa al inicio<small>La app elige la imagen más bonita y nítida del video y la muestra los primeros 0,6 s del primer estado (es la que se ve como miniatura).</small></span></label>
+        <div class="coverPick" id="coverPick" hidden><img id="coverImg" alt="Portada elegida"><div><span class="muted" id="coverInfo">Buscando la mejor imagen…</span><button type="button" class="small" id="coverNext">↻ Otra imagen</button></div></div>
 <label for="frame" style="margin-top:6px">Formato</label>
         <select id="frame">
           <option value="none">Original</option>
@@ -274,6 +285,7 @@ button:disabled{opacity:.5;cursor:default}
       </details>
     </div>
     <div class="stepH"><span class="stepN">4</span><div><b>Ajustes avanzados</b><small>Velocidad, calidad y tu estilo guardado.</small></div></div>
+    <div class="row" style="margin-top:2px"><button type="button" class="small" id="projSave">💾 Guardar proyecto</button><span class="muted" id="projMsg"></span></div>
     <div class="secs" id="secsAdv">
       <details class="sec" data-sec="speed">
         <summary><i class="secIc" aria-hidden="true">⚡</i><span class="secT"><b>Velocidad y forma de cortar</b><small class="secSum" id="sum_speed"></small></span></summary>
@@ -304,7 +316,7 @@ button:disabled{opacity:.5;cursor:default}
       </details>
     </div>
     <div class="row"><button class="primary" id="go" type="button">Cortar</button><button id="reset" type="button">Otro archivo</button></div>
-    <div id="prog" hidden><div class="bar"><i id="barFill"></i></div><p class="muted" id="status" style="margin-top:6px"></p></div>
+    <div id="prog" hidden><div class="bar"><i id="barFill"></i></div><p class="muted" id="status" style="margin-top:6px"></p><p class="muted native-only bgHint" id="bgHint" hidden>🔒 Puedes apagar la pantalla o salir de la app: seguirá cortando y te avisará al terminar.</p></div>
   </section>
 
   <style>
@@ -515,6 +527,11 @@ button:disabled{opacity:.5;cursor:default}
     <label style="margin-top:14px">Lo que más usas</label>
     <div id="stTop" class="muted"></div>
   </section>
+  <section class="card" id="projCard" hidden>
+    <h2>💾 Mis proyectos</h2>
+    <p class="muted">Archivos con sus opciones, tramo, cortes y subtítulos corregidos, para seguir editándolos después.</p>
+    <div class="projList" id="projList"></div>
+  </section>
   <section class="card" id="histCard" hidden>
     <h2>Historial</h2>
     <p class="muted">Tus cortes recientes, listos para volver a compartir. Se guardan los últimos 12.</p>
@@ -622,7 +639,7 @@ button:disabled{opacity:.5;cursor:default}
       <b id="sheetTitle">Parte 1 de 3</b>
       <div class="dots" id="sheetDots"></div>
       <div class="row" style="margin-top:6px"><button class="primary" id="sheetGo" type="button">Publicar</button><button id="sheetStop" type="button">Terminar</button></div>
-      <div class="row" id="schedRow" hidden><select id="schedEvery" style="width:auto;min-height:38px;padding:6px 10px"><option value="30">cada 30 min</option><option value="60" selected>cada 1 hora</option><option value="120">cada 2 horas</option><option value="180">cada 3 horas</option></select><button type="button" class="small" id="schedBtn">Recordarme las demás</button></div>
+      <div class="row" id="schedRow" hidden><label for="schedAt" style="margin:0">Empezar</label><input type="time" id="schedAt" style="width:auto;min-height:38px;padding:6px 10px" aria-label="Hora del primer recordatorio"><select id="schedEvery" style="width:auto;min-height:38px;padding:6px 10px"><option value="30">cada 30 min</option><option value="60" selected>cada 1 hora</option><option value="120">cada 2 horas</option><option value="180">cada 3 horas</option></select><button type="button" class="small" id="schedBtn">Recordarme las demás</button></div>
       <p class="toast" id="schedMsg"></p>
     </div>
   </div>
@@ -659,6 +676,7 @@ button:disabled{opacity:.5;cursor:default}
     <div class="cePrev"><div id="ceStage"></div><div class="ceCap" id="ceCap"></div></div>
     <div class="row" style="margin-top:8px"><button type="button" class="small" id="ceWords">💬 Ver subtítulos en la vista previa</button><span class="muted" id="ceMsg"></span></div>
     <div id="ceList" class="ceList"></div>
+    <div class="row"><button type="button" class="small" id="ceUndo" disabled>↶ Deshacer</button></div>
     <div class="row"><button type="button" class="primary" id="ceSave">Usar estos cortes</button><button type="button" id="ceReset">Volver al automático</button><button type="button" id="ceClose">Cancelar</button></div>
   </div>
 </div>
@@ -728,6 +746,7 @@ button:disabled{opacity:.5;cursor:default}
     <div class="row"><button type="button" id="aiClose">Cerrar</button></div>
   </div>
 </div>
+<div class="nextBar" id="nextBar" hidden><span><b id="nextT"></b><small id="nextS" class="muted"></small></span><button type="button" class="primary" id="nextGo">Subir</button><button type="button" class="ghost small" id="nextX" aria-label="Cerrar">✕</button></div>
 <div class="fab" id="fab" hidden><span class="fabInfo"><b id="fabDest"></b><small id="fabSum"></small></span><button type="button" class="primary" id="fabGo"><span class="fabIc">✂️</span><span id="fabT">Cortar</span></button></div>
 <div class="modal" id="setModal" hidden role="dialog" aria-modal="true" aria-labelledby="setTitle">
   <div class="mbox">
@@ -777,6 +796,11 @@ button:disabled{opacity:.5;cursor:default}
       <label style="margin-top:12px">Modelos descargados</label>
       <div id="aiModels" class="muted"></div>
       <div class="row"><button type="button" class="small primary" id="setOpenAI">🧠 Abrir el centro de IA</button></div>
+      <label style="margin-top:14px">Copia de seguridad</label>
+      <p class="muted" style="margin-top:0">Guarda tu negocio, plantillas, proyectos y ajustes en un archivo (por ejemplo en Google Drive) para recuperarlos si cambias de teléfono.</p>
+      <div class="row"><button type="button" class="small" id="bkExport">☁️ Guardar copia</button><button type="button" class="small" id="bkImport">📥 Restaurar copia</button></div>
+      <p class="toast" id="bkMsg"></p>
+      <input type="file" id="bkFile" accept="application/json,.json" hidden>
       <label class="chk"><input type="checkbox" id="setDyn" checked><span>Colores de la canción<small>La app toma los colores de la portada de la canción o del video que estás usando.</small></span></label>
     </div>
     <div class="setSec"><h3>Copia de seguridad</h3>

@@ -14,7 +14,7 @@ android {
         applicationId "co.cortador.estados"
         minSdkVersion rootProject.ext.minSdkVersion
         versionCode = Integer.parseInt(System.getenv("GITHUB_RUN_NUMBER") ?: "1")
-        versionName "6.3"
+        versionName "6.4"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {

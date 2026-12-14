@@ -194,6 +194,7 @@ public class WhatsAppStatusPlugin extends Plugin {
         if (mimes.isEmpty()) mimes.add("*/*");
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         i.setType(mimes.size() == 1 ? mimes.get(0) : "*/*");
         if (mimes.size() > 1) i.putExtra(Intent.EXTRA_MIME_TYPES, mimes.toArray(new String[0]));
         startActivityForResult(call, i, "filePicked");
@@ -211,6 +212,20 @@ public class WhatsAppStatusPlugin extends Plugin {
         i.setType(mimes.size() == 1 ? mimes.get(0) : "*/*");
         if (mimes.size() > 1) i.putExtra(Intent.EXTRA_MIME_TYPES, mimes.toArray(new String[0]));
         startActivityForResult(call, i, "filesPicked");
+    }
+
+    /** Conserva el permiso de lectura para poder reabrir el archivo desde un proyecto guardado. */
+    private void keep(Uri uri) {
+        try { getContext().getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) { }
+    }
+
+    /** ¿Se puede seguir leyendo este archivo? (para proyectos guardados) */
+    @PluginMethod
+    public void canRead(PluginCall call) {
+        JSObject r = new JSObject();
+        try (java.io.InputStream in = getContext().getContentResolver().openInputStream(Uri.parse(call.getString("uri")))) { r.put("ok", in != null); }
+        catch (Exception e) { r.put("ok", false); }
+        call.resolve(r);
     }
 
     private JSObject describe(Uri uri) {
@@ -250,6 +265,7 @@ public class WhatsAppStatusPlugin extends Plugin {
             return;
         }
         Uri uri = data.getData();
+        keep(uri);
         JSObject r = new JSObject();
         r.put("uri", uri.toString());
         r.put("mime", getContext().getContentResolver().getType(uri));
@@ -398,7 +414,8 @@ public class WhatsAppStatusPlugin extends Plugin {
                         .setStartPositionMs(pos).setEndPositionMs(end).build())
                     .build();
                 List<AudioProcessor> mpx = new ArrayList<>();
-                if (fadeIn || fadeOut) mpx.add(new FadeGain(1f, fadeIn, fadeOut, durUs, pieceOff * 1000, 0));
+                // rampa anti-chasquido de 12 ms en cada borde del tramo (y fundidos largos solo si se pidieron)
+                mpx.add(new FadeGain(1f, fadeIn, fadeOut, durUs, pieceOff * 1000, len * 1000));
                 pieces.add(new EditedMediaItem.Builder(mi)
                     .setRemoveVideo(true)
                     .setEffects(new Effects(mpx, Collections.emptyList()))
@@ -815,6 +832,14 @@ public class WhatsAppStatusPlugin extends Plugin {
         boolean on = Boolean.TRUE.equals(call.getBoolean("on", true));
         Intent i = new Intent(getContext(), ProcessingService.class);
         try {
+            // mientras trabaja, el motor de la página sigue con prioridad aunque se apague la pantalla o se salga de la app
+            final boolean keep = on;
+            getActivity().runOnUiThread(() -> {
+                try {
+                    if (Build.VERSION.SDK_INT >= 26 && getBridge() != null && getBridge().getWebView() != null)
+                        getBridge().getWebView().setRendererPriorityPolicy(android.webkit.WebView.RENDERER_PRIORITY_IMPORTANT, !keep);
+                } catch (Exception ignored) { }
+            });
             if (on) {
                 i.putExtra("title", call.getString("title", "Procesando tus estados"));
                 i.putExtra("text", call.getString("text", ""));
